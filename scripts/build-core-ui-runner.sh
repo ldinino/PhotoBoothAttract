@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds the offline CORE UI runner (arm64 + x86_64) into dist/CoreUIRunner/. Development Mac only;
 # the target needs nothing but that folder and a PhotoBooth Assistant.app.
-# RUNNER_MUTANT=layout|dismiss|cancel builds a deliberately wrong guest layout / sheet-completion guard /
-# pending-Cancel guard; the runner must then FAIL.
+# RUNNER_MUTANT=layout|dismiss|cancel|gridpage|preview|batchverify|recentlimit builds deliberately wrong
+# layout, sheet, paging, preview identity, batch verification or recipient-cap logic; checks must FAIL.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -11,11 +11,13 @@ OUT="${RUNNER_OUT:-$ROOT/dist/CoreUIRunner}"
 WORK="$(mktemp -d /tmp/core-ui-runner.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 
-for f in PhotoModel PhotoManager GuestView AssistantView PrintManager MessageManager AppDelegate; do cp "$SRC/$f.swift" "$WORK/"; done
+for f in PhotoModel PhotoManager PhotoPresentation GuestView AssistantView PrintManager MessageManager AppDelegate; do cp "$SRC/$f.swift" "$WORK/"; done
 cp "$ROOT"/scripts/core-ui-runner/*.swift "$WORK/"
 
 # Test-only wiring, applied to the build copy: reach the attachment helper and swap the live sinks.
 sed -i '' -E 's/private func attachmentURL/func attachmentURL/' "$WORK/MessageManager.swift"
+sed -i '' 's/FileManager.default.temporaryDirectory/ownedRoot.appendingPathComponent("attachments", isDirectory: true)/' "$WORK/MessageManager.swift"
+sed -i '' -E 's/private (struct DraftRequest|var activeRequests)/\1/' "$WORK/MessageManager.swift"
 sed -i '' 's/    static let live = ActionSinks(/    nonisolated(unsafe) static var live = ActionSinks(/' "$WORK/PhotoModel.swift"
 grep -q 'static var live' "$WORK/PhotoModel.swift" || { echo "ERROR: sink wiring did not apply"; exit 1; }
 grep -q '^    func attachmentURL' "$WORK/MessageManager.swift" || { echo "ERROR: attachment wiring did not apply"; exit 1; }
@@ -24,9 +26,22 @@ case "${RUNNER_MUTANT:-}" in
     layout) sed -i '' 's/\.position(x: cellWidth \* (CGFloat(index % 2) + 0.5),/.position(x: cellWidth * 0.5,/' "$WORK/GuestView.swift" ;;
     dismiss) sed -i '' 's/if sheetRequest?.id == requestID { sheetRequest = nil }/sheetRequest = nil/' "$WORK/AssistantView.swift" ;;
     cancel) sed -i '' '/keyboardShortcut(.cancelAction)/{n;s/\.disabled(isPending)//;}' "$WORK/AssistantView.swift" ;;
+    gridpage) sed -i '' 's/photos.dropFirst(index + 1).prefix(4)/photos.prefix(4)/' "$WORK/PhotoPresentation.swift" ;;
+    preview) sed -i '' 's/previewIndex = index/previewIndex = 0/' "$WORK/PhotoPresentation.swift" ;;
+    batchverify) sed -i '' 's/switch photo.verifiedData(read: read) {/switch Result<Data, PhotoSourceError>.success(read(photo.url) ?? Data()) {/' "$WORK/PhotoModel.swift" ;;
+    recentlimit) sed -i '' 's/numbers.prefix(20)/numbers.prefix(21)/' "$WORK/MessageManager.swift" ;;
 esac
 if [ -n "${RUNNER_MUTANT:-}" ]; then
-    cmp -s "$SRC/GuestView.swift" "$WORK/GuestView.swift" && cmp -s "$SRC/AssistantView.swift" "$WORK/AssistantView.swift" && { echo "ERROR: mutant did not apply"; exit 1; }
+    case "$RUNNER_MUTANT" in
+        layout) grep -q 'position(x: cellWidth \* 0.5' "$WORK/GuestView.swift" ;;
+        dismiss) grep -q '^        sheetRequest = nil' "$WORK/AssistantView.swift" ;;
+        cancel) ! grep -A 1 'keyboardShortcut(.cancelAction)' "$WORK/AssistantView.swift" | grep -q 'disabled(isPending)' ;;
+        gridpage) grep -q 'return Array(photos.prefix(4))' "$WORK/PhotoPresentation.swift" ;;
+        preview) ! grep -q 'previewIndex = index' "$WORK/PhotoPresentation.swift" ;;
+        batchverify) grep -q 'switch Result<Data, PhotoSourceError>.success' "$WORK/PhotoModel.swift" ;;
+        recentlimit) grep -q 'numbers.prefix(21)' "$WORK/MessageManager.swift" ;;
+        *) echo "ERROR: unknown mutant"; exit 1 ;;
+    esac || { echo "ERROR: mutant did not apply"; exit 1; }
 fi
 
 REV="$(git -C "$ROOT" rev-parse --short HEAD)$(git -C "$ROOT" diff --quiet HEAD -- PhotoBoothAttract scripts || echo '+local-changes')"

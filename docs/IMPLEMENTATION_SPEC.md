@@ -3,7 +3,8 @@
 > This document preserves the original requirements and implementation history.
 > Historical "implemented" labels are not current verification. See [BUGS.md](BUGS.md)
 > and [ENGINEERING_NOTES.md](ENGINEERING_NOTES.md) for the 2026-10-27 core review,
-> and [ROADMAP.md](ROADMAP.md) for current sequencing. Requirements below are unchanged.
+> and [ROADMAP.md](ROADMAP.md) for current sequencing. Original requirements are preserved;
+> the 2026-12-17 feedback adds the explicit browsing and digital-selection requirements below.
 
 ## Scenario
 
@@ -107,6 +108,38 @@ If the guest only wants a digital copy, the assistant uses a different action an
 These requirements were moved from [ROADMAP.md](ROADMAP.md); moving them does not close
 any acceptance checks. Verification and remaining equipment gaps belong in
 [ENGINEERING_NOTES.md](ENGINEERING_NOTES.md) and [BUGS.md](BUGS.md).
+
+### Guest Browsing and Digital Selection
+
+**Maintainer feedback (2026-12-17):** Native-camera work is paused. Extend the existing
+cooperative hot-folder workflow, without new camera dependencies or capture/transfer work.
+
+- Clicking any assistant thumbnail opens the same photo full screen on the laptop and TV.
+  Single-display preview still works. Click the photo, press Escape, or use the hover X to
+  close; hover arrows and Left/Right keys move newer/older. Preserve the watermark and
+  decode a verified, downsampled display copy off main; originals are untouched.
+- Default guest output remains the latest four, numbered 1-4. Previous/Next groups of four
+  may include a partial last group. Historical groups and open previews remain anchored to
+  photo identities across arrivals. Latest returns to live updates. Assistant badges match
+  the displayed group, not always the first four rows. Closing a preview restores that group.
+  Removed/replaced revisions cannot silently become different selected photos.
+- Explicit multi-selection captures photo snapshots, newest-first, for one digital-only
+  Messages draft. Verify all sources before handoff. Any stale/unavailable source or failed
+  attachment preparation blocks the entire draft. Apply existing text, compression and GPS
+  safeguards to every attachment. Keep the three per-photo actions distinct.
+- Offer up to 20 distinct recent phone numbers, newest-first, persisted locally with clear
+  controls in the recipient sheet and Settings. Normalize formatting for deduplication.
+  Record the recipient of a request only after the sharing-service completion callback;
+  failed/cancelled and recipient-free requests do not add numbers. Completion is not proof
+  of delivery. Clearing this cache does not alter photos or Messages conversations.
+
+**Acceptance:** Focused runner cases cover historical/partial pages, identity stability,
+navigation/dismissal handlers, shared rendering, batch output shape and failures, cache
+capacity/persistence/clearing, and request-scoped callbacks. Wrong paging, preview identity,
+batch verification and cache-cap implementations must fail the relevant checks. Build the
+actual app and exercise its full-screen preview and batch sheet with isolated synthetic
+fixtures, without printing or opening Messages. Separately qualify real multi-attachment
+drafts and recents callbacks, event-TV reconnection and older Intel responsiveness.
 
 ### CORE Acceptance Gate
 

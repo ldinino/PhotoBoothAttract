@@ -6,11 +6,49 @@
 //
 
 import AppKit
+import Combine
 import ImageIO
+
+final class RecentRecipients: ObservableObject {
+    static let key = "messagesRecentRecipients"
+    @Published private(set) var numbers: [String] = []
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        for raw in defaults.stringArray(forKey: Self.key) ?? [] {
+            if let number = MessageManager.normalizedPhoneNumber(raw), !numbers.contains(number), numbers.count < 20 {
+                numbers.append(number)
+            }
+        }
+    }
+
+    func record(_ number: String) {
+        guard let normalized = MessageManager.normalizedPhoneNumber(number) else {
+            ErrorLog.shared.log("Recent recipients: invalid phone number")
+            return
+        }
+        numbers.removeAll { $0 == normalized }
+        numbers.insert(normalized, at: 0)
+        numbers = Array(numbers.prefix(20))
+        defaults.set(numbers, forKey: Self.key)
+    }
+
+    func clear() {
+        numbers = []
+        defaults.removeObject(forKey: Self.key)
+    }
+}
 
 class MessageManager: NSObject, NSSharingServiceDelegate {
 
     static let shared = MessageManager()
+    let recentRecipients = RecentRecipients()
+    private struct DraftRequest {
+        let service: NSSharingService
+        let recipient: String?
+    }
+    private var activeRequests: [ObjectIdentifier: DraftRequest] = [:]
 
     private static let maxPixelSize = 3000
     /// Target size for MMS compatibility (1 MB); keeps one compression step and avoids carrier re-compression.
@@ -37,35 +75,77 @@ class MessageManager: NSObject, NSSharingServiceDelegate {
         return value.boolValue
     }
 
-    static func draftItems(text: String?, attachment: URL) -> [Any] {
-        (text.map { [$0] } ?? []) + [attachment]
+    static func draftItems(text: String?, attachments: [URL]) -> [Any] {
+        (text.map { [$0] } ?? []) + attachments
     }
 
-    func prepareDraft(imageData: Data, name: String, phoneNumber: String) {
-        let sanitized = phoneNumber.filter { $0.isNumber || $0 == "+" }
-        guard !sanitized.isEmpty else {
+    nonisolated static func normalizedPhoneNumber(_ raw: String) -> String? {
+        let number = raw.filter { !" ()-.\t\r\n".contains($0) }
+        let digits = number.hasPrefix("+") ? number.dropFirst() : Substring(number)
+        guard !digits.isEmpty, digits.allSatisfy({ $0 >= "0" && $0 <= "9" }) else { return nil }
+        return number
+    }
+
+    func prepareDraft(attachments: [MessageAttachment], phoneNumber: String?,
+                      completion: @escaping (PhotoSourceError?) -> Void) {
+        let recipient = phoneNumber.flatMap(Self.normalizedPhoneNumber)
+        guard phoneNumber == nil || recipient != nil else {
             ErrorLog.shared.log("MessageManager: Invalid phone number")
+            completion(.invalidRecipient)
             return
         }
-        openDraft(imageData: imageData, name: name, recipient: sanitized)
+        let stripGPS = Self.stripsGPS()
+        let text = Self.draftText()
+        DispatchQueue.global(qos: .userInitiated).async {
+            let urls = self.attachmentURLs(for: attachments, stripGPS: stripGPS)
+            DispatchQueue.main.async {
+                guard let urls else {
+                    completion(.messageFailed)
+                    return
+                }
+                self.openDraft(attachments: urls, text: text, recipient: recipient, completion: completion)
+            }
+        }
     }
 
-    func prepareDraftWithoutRecipient(imageData: Data, name: String) {
-        openDraft(imageData: imageData, name: name, recipient: nil)
+    /// No partial drafts: every copy must satisfy the same GPS policy before any is handed off.
+    private func attachmentURLs(for attachments: [MessageAttachment], stripGPS: Bool) -> [URL]? {
+        guard !attachments.isEmpty else {
+            ErrorLog.shared.log("MessageManager: No attachments selected")
+            return nil
+        }
+        var urls: [URL] = []
+        for attachment in attachments {
+            guard let url = attachmentURL(for: attachment.data, name: attachment.name, stripGPS: stripGPS) else {
+                urls.forEach { removeRequestDirectory(of: $0) }
+                return nil
+            }
+            urls.append(url)
+        }
+        return urls
     }
 
-    private func openDraft(imageData: Data, name: String, recipient: String?) {
-        guard let sendURL = attachmentURL(for: imageData, name: name, stripGPS: Self.stripsGPS()) else { return }
-
+    private func openDraft(attachments: [URL], text: String?, recipient: String?,
+                           completion: @escaping (PhotoSourceError?) -> Void) {
+        let items = Self.draftItems(text: text, attachments: attachments)
         guard let service = NSSharingService(named: .composeMessage) else {
             ErrorLog.shared.log("MessageManager: composeMessage service unavailable")
-            removeRequestDirectory(of: sendURL)
+            attachments.forEach { removeRequestDirectory(of: $0) }
+            completion(.messageFailed)
+            return
+        }
+        guard service.canPerform(withItems: items) else {
+            ErrorLog.shared.log("MessageManager: composeMessage cannot accept these attachments")
+            attachments.forEach { removeRequestDirectory(of: $0) }
+            completion(.messageFailed)
             return
         }
 
         if let recipient { service.recipients = [recipient] }
         service.delegate = self
-        service.perform(withItems: Self.draftItems(text: Self.draftText(), attachment: sendURL))
+        activeRequests[ObjectIdentifier(service)] = DraftRequest(service: service, recipient: recipient)
+        service.perform(withItems: items)
+        completion(nil)
     }
 
     /// A file in its own per-request directory. Handed-off files are never deleted: when
@@ -100,7 +180,11 @@ class MessageManager: NSObject, NSSharingServiceDelegate {
 
     /// Only for a request whose attachment was never handed to Messages.
     private func removeRequestDirectory(of url: URL) {
-        try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+        do {
+            try FileManager.default.removeItem(at: url.deletingLastPathComponent())
+        } catch {
+            ErrorLog.shared.log("MessageManager: Could not remove unused attachment folder: \(error.localizedDescription)")
+        }
     }
 
     // MARK: - Image Compression
@@ -241,9 +325,16 @@ class MessageManager: NSObject, NSSharingServiceDelegate {
 
     // MARK: - NSSharingServiceDelegate
 
-    func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {}
+    func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {
+        if let request = activeRequests.removeValue(forKey: ObjectIdentifier(sharingService)),
+           let recipient = request.recipient {
+            recentRecipients.record(recipient)
+        }
+    }
 
     func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error) {
+        // Messages may already have read these files; leave handed-off copies for system temp cleanup.
+        activeRequests.removeValue(forKey: ObjectIdentifier(sharingService))
         ErrorLog.shared.log("MessageManager: Failed to share - \(error.localizedDescription)")
     }
 }

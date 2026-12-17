@@ -43,9 +43,9 @@ case "${LIFECYCLE_MUTANT:-}" in
     clearhide) sed -i '' '/^ *continue$/d' "$WORK/PhotoManager.swift" ;;
     clear) sed -i '' 's/let generation = processingQueue.sync { lifecycle.begin() }/let generation = self.generation/' "$WORK/PhotoManager.swift" ;;
 esac
-cp "$SRC/PhotoModel.swift" "$SRC/PrintManager.swift" "$WORK/"
+cp "$SRC/PhotoModel.swift" "$SRC/PhotoPresentation.swift" "$SRC/GuestView.swift" "$SRC/PrintManager.swift" "$WORK/"
 export ATTACH_ROOT="$WORK/attach/tmp"; mkdir -p "$ATTACH_ROOT"
-sed -E 's/private (func|var|let)/\1/; s|FileManager.default.temporaryDirectory|URL(fileURLWithPath: "'"$WORK"'/attach/tmp", isDirectory: true)|' "$SRC/MessageManager.swift" > "$WORK/MessageManager.swift"
+sed -E 's/private (func|var|let|struct)/\1/; s|FileManager.default.temporaryDirectory|URL(fileURLWithPath: "'"$WORK"'/attach/tmp", isDirectory: true)|' "$SRC/MessageManager.swift" > "$WORK/MessageManager.swift"
 case "${LIFECYCLE_MUTANT:-}" in
     attachment) sed -i '' '/PhotoBoothAttract-messages/d; /UUID().uuidString, isDirectory: true)/d' "$WORK/MessageManager.swift" ;;
     blankdefault) sed -i '' 's/.isEmpty ? nil : text/.isEmpty ? defaultMessageText : text/' "$WORK/MessageManager.swift" ;;
@@ -346,7 +346,7 @@ func bytes(_ color: NSColor) -> Data {
 final class Rec { var prints: [Data] = []; var shares: [(Data, String?)] = []; var onPrint: (() -> Void)?; var allOnMain = true; var printSucceeds = true; var order: [String] = [] }
 func sinks(_ r: Rec) -> ActionSinks {
     ActionSinks(print: { d, _ in r.allOnMain = r.allOnMain && Thread.isMainThread; r.prints.append(d); r.order.append("print"); r.onPrint?(); return r.printSucceeds },
-                share: { d, _, who in r.allOnMain = r.allOnMain && Thread.isMainThread; r.shares.append((d, who)); r.order.append("share") })
+                share: { attachments, who, completion in r.allOnMain = r.allOnMain && Thread.isMainThread; r.shares += attachments.map { ($0.data, who) }; r.order.append("share"); completion(nil) })
 }
 func act(_ p: PhotoModel, print: Bool, share: Bool, recipient: String? = nil, _ r: Rec) -> PhotoSourceError? {
     var done = false, err: PhotoSourceError?
@@ -963,9 +963,9 @@ for blank in ["", "   ", "\n\t \n"] {
     check("message text: blank \(blank.debugDescription) means photo only, not the default", MessageManager.draftText(defaults: mtDefaults) == nil)
 }
 let mtURL = URL(fileURLWithPath: "/tmp/p_send.jpg")
-let withText = MessageManager.draftItems(text: "Hello", attachment: mtURL)
+let withText = MessageManager.draftItems(text: "Hello", attachments: [mtURL])
 check("message items: text first, then the attachment", withText.count == 2 && withText[0] as? String == "Hello" && withText[1] as? URL == mtURL)
-let photoOnly = MessageManager.draftItems(text: nil, attachment: mtURL)
+let photoOnly = MessageManager.draftItems(text: nil, attachments: [mtURL])
 check("message items: photo only has just the attachment", photoOnly.count == 1 && photoOnly[0] as? URL == mtURL)
 mtDefaults.removePersistentDomain(forName: mtSuite)
 

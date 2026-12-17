@@ -10,7 +10,7 @@ import SwiftUI
 
 struct SheetRequest: Identifiable {
     let id = UUID()
-    let photo: PhotoModel
+    let photos: [PhotoModel]
     let shouldPrint: Bool
 }
 
@@ -20,6 +20,7 @@ struct AssistantView: View {
 
     @State private var sheetRequest: SheetRequest?
     @State private var phoneNumber = ""
+    @State private var selectedPhotoIDs: Set<UUID> = []
     @State private var showClearConfirmation = false
     @State private var showClearResultAlert = false
     @State private var clearResultTitle = ""
@@ -152,6 +153,44 @@ struct AssistantView: View {
 
                 Divider()
 
+                HStack {
+                    Button("Previous 4") {
+                        photoManager.presentation.showOlderGrid(in: photoManager.photos)
+                    }
+                    .disabled(photoManager.presentation.olderGrid(in: photoManager.photos).isEmpty)
+                    Button("Next 4") {
+                        photoManager.presentation.showNewerGrid(in: photoManager.photos)
+                    }
+                    .disabled(photoManager.presentation.historicalGrid == nil)
+                    Button("Latest") {
+                        photoManager.presentation.showLatestGrid()
+                    }
+                    .disabled(photoManager.presentation.historicalGrid == nil)
+                    Spacer()
+                    Text(photoManager.presentation.historicalGrid == nil ? "TV: Latest photos" : "TV: Earlier photos")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+
+                HStack {
+                    Text("\(selectedPhotoIDs.count) selected")
+                        .font(.caption)
+                    Button("Clear Selection") { selectedPhotoIDs = [] }
+                        .disabled(selectedPhotoIDs.isEmpty)
+                    Spacer()
+                    Button("Digital Selected") {
+                        let selected = photoManager.photos.filter { selectedPhotoIDs.contains($0.id) }
+                        guard !selected.isEmpty else { return }
+                        phoneNumber = ""
+                        sheetRequest = SheetRequest(photos: selected, shouldPrint: false)
+                    }
+                    .disabled(selectedPhotoIDs.isEmpty)
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 8)
+
                 // MARK: - Photo Stream
                 ScrollView {
                     LazyVStack(spacing: 12) {
@@ -160,14 +199,21 @@ struct AssistantView: View {
                                 .foregroundColor(.secondary)
                                 .padding(.top, 40)
                         } else {
-                            ForEach(Array(photoManager.photos.enumerated()), id: \.element.id) { index, photo in
+                            ForEach(photoManager.photos) { photo in
                                 AssistantPhotoRow(
                                     photo: photo,
-                                    index: index,
+                                    number: photoManager.presentation.gridPhotos(in: photoManager.photos).firstIndex(of: photo).map { $0 + 1 },
                                     rowWidth: rowWidth,
+                                    isSelected: selectedPhotoIDs.contains(photo.id),
+                                    onToggleSelection: {
+                                        if !selectedPhotoIDs.insert(photo.id).inserted {
+                                            selectedPhotoIDs.remove(photo.id)
+                                        }
+                                    },
+                                    onPreview: { photoManager.showPreview(photo) },
                                     onRequestSheet: { photo, wantsPrint in
                                         phoneNumber = ""
-                                        sheetRequest = SheetRequest(photo: photo, shouldPrint: wantsPrint)
+                                        sheetRequest = SheetRequest(photos: [photo], shouldPrint: wantsPrint)
                                     },
                                     onFailure: reportFailure
                                 )
@@ -180,6 +226,11 @@ struct AssistantView: View {
         }
         .frame(minWidth: 480, minHeight: 400)
         .background(Color(NSColor.underPageBackgroundColor))
+        .overlay {
+            if photoManager.presentation.previewPhoto != nil {
+                PhotoPreviewView()
+            }
+        }
         .overlay(alignment: .top) {
             if photoManager.isRefreshing {
                 ProgressView("Refreshing…")
@@ -200,12 +251,16 @@ struct AssistantView: View {
         .sheet(item: $sheetRequest) { request in
             PhoneNumberSheet(
                 requestID: request.id,
-                photo: request.photo,
+                photos: request.photos,
                 shouldPrint: request.shouldPrint,
                 phoneNumber: $phoneNumber,
                 sheetRequest: $sheetRequest,
                 onFailure: reportFailure
             )
+            .id(request.id)
+        }
+        .onChange(of: photoManager.photos) { _, photos in
+            selectedPhotoIDs.formIntersection(photos.map(\.id))
         }
         .alert("Photo not sent", isPresented: $showStaleAlert) {
             Button("OK", role: .cancel) { }
@@ -237,6 +292,10 @@ struct AssistantView: View {
             staleMessage = "This photo's file is no longer available. Nothing was printed or sent."
         case .printFailed:
             staleMessage = "The print could not be queued. Check the printer and try again."
+        case .invalidRecipient:
+            staleMessage = "Enter a valid phone number, or open a draft without a number."
+        case .messageFailed:
+            staleMessage = "The Messages draft could not be opened. Check the Error Log and try again."
         }
         showStaleAlert = true
     }
@@ -278,8 +337,11 @@ struct AssistantView: View {
 
 struct AssistantPhotoRow: View {
     let photo: PhotoModel
-    let index: Int
+    let number: Int?
     let rowWidth: CGFloat
+    let isSelected: Bool
+    var onToggleSelection: () -> Void
+    var onPreview: () -> Void
     var onRequestSheet: (PhotoModel, Bool) -> Void
     var onFailure: (PhotoSourceError) -> Void
     @State private var isPrinting = false
@@ -295,17 +357,31 @@ struct AssistantPhotoRow: View {
 
     var body: some View {
         HStack(spacing: isCompact ? 8 : 14) {
+            Button(action: onToggleSelection) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.title2)
+                    .foregroundStyle(isSelected ? Color.blue : Color.secondary)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(isSelected ? "Deselect" : "Select") \(photo.url.lastPathComponent)")
+            .help("Select for a multi-photo digital draft")
+
             // MARK: Thumbnail
             ZStack(alignment: .topLeading) {
-                Image(nsImage: photo.thumbnail)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: thumbWidth)
-                    .cornerRadius(8)
-                    .shadow(radius: 2)
+                Button(action: onPreview) {
+                    Image(nsImage: photo.thumbnail)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: thumbWidth)
+                        .cornerRadius(8)
+                        .shadow(radius: 2)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Preview \(photo.url.lastPathComponent)")
+                .help("Show full-screen preview on both displays")
 
-                if index < 4 {
-                    Text("\(index + 1)")
+                if let number {
+                    Text("\(number)")
                         .font(isCompact ? .subheadline : .headline)
                         .foregroundColor(.white)
                         .padding(.horizontal, isCompact ? 6 : 10)
@@ -314,6 +390,7 @@ struct AssistantPhotoRow: View {
                         .clipShape(Capsule())
                         .offset(x: -8, y: -8)
                         .shadow(radius: 2)
+                        .allowsHitTesting(false)
                 }
             }
 
@@ -409,13 +486,16 @@ struct AssistantPhotoRow: View {
 
 struct PhoneNumberSheet: View {
     let requestID: UUID
-    let photo: PhotoModel
+    let photos: [PhotoModel]
     let shouldPrint: Bool
     @Binding var phoneNumber: String
     @Binding var sheetRequest: SheetRequest?
     var onFailure: (PhotoSourceError) -> Void
     @State private var isPending = false
     @State private var printFailed = false
+    @State private var hasQueuedPrint = false
+    @State private var draftError: String?
+    @ObservedObject private var recentRecipients = MessageManager.shared.recentRecipients
 
     var body: some View {
         VStack(spacing: 20) {
@@ -423,7 +503,7 @@ struct PhoneNumberSheet: View {
                 .font(.title2)
                 .bold()
 
-            Text(photo.url.lastPathComponent)
+            Text(photos.count == 1 ? photos[0].url.lastPathComponent : "\(photos.count) photos selected")
                 .font(.caption)
                 .foregroundColor(.secondary)
 
@@ -432,6 +512,23 @@ struct PhoneNumberSheet: View {
                 .frame(width: 300)
                 .onSubmit { send() }
 
+            if !recentRecipients.numbers.isEmpty {
+                Menu("Recent recipients") {
+                    ForEach(recentRecipients.numbers, id: \.self) { number in
+                        Button(number) { phoneNumber = number }
+                    }
+                    Divider()
+                    Button("Clear Recent Numbers", role: .destructive) { recentRecipients.clear() }
+                }
+                .disabled(isPending)
+            }
+
+            if let draftError {
+                Text(draftError)
+                    .font(.callout)
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+            }
             if printFailed {
                 Text("The print could not be queued, so no message draft was opened. Check the printer, then retry or cancel.")
                     .font(.callout)
@@ -465,21 +562,33 @@ struct PhoneNumberSheet: View {
 
     private func send() {
         let trimmed = phoneNumber.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return }
-        submit(recipient: trimmed)
+        guard let number = MessageManager.normalizedPhoneNumber(trimmed) else {
+            draftError = "Enter a valid phone number, or choose Send without number."
+            ErrorLog.shared.log("Messages sheet: invalid phone number")
+            return
+        }
+        submit(recipient: number)
     }
 
     private func submit(recipient: String?) {
         guard !isPending else { return }
         isPending = true
         printFailed = false
-        photo.perform(print: shouldPrint, share: true, recipient: recipient) { error in
+        draftError = nil
+        PhotoModel.perform(photos: photos, print: shouldPrint && !hasQueuedPrint, share: true, recipient: recipient) { error in
             isPending = false
             switch error {
             case nil:
                 dismissIfCurrent()
             case .printFailed:
                 printFailed = true
+            case .invalidRecipient:
+                draftError = "Enter a valid phone number, or choose Send without number."
+            case .messageFailed:
+                hasQueuedPrint = shouldPrint
+                draftError = hasQueuedPrint
+                    ? "The print was queued, but the Messages draft could not be opened. Retry opens only the digital draft. Check the Error Log."
+                    : "The Messages draft could not be opened. Check the Error Log, then retry or cancel."
             case .some(let error):
                 dismissIfCurrent()
                 onFailure(error)

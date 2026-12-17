@@ -3,6 +3,75 @@
 Technical evidence and acceptance checks for [BUGS.md](BUGS.md).
 Priorities and sequencing live in [ROADMAP.md](ROADMAP.md), not in release history.
 
+## Guest Workflow Feedback (2026-12-17)
+
+Implemented on `feature/guest-photo-browsing`, based on `c276a41`; not released.
+The [feedback requirements](IMPLEMENTATION_SPEC.md#guest-browsing-and-digital-selection)
+extend the default latest-four workflow. Native-camera development is paused.
+Local untracked camera probes were preserved.
+
+- [PhotoPresentation.swift](../PhotoBoothAttract/PhotoPresentation.swift) owns historical
+  four-photo groups and a fixed preview navigation snapshot. Assistant badges follow the
+  displayed group. Arrivals cannot retarget historical pages or previews; disappearing or
+  replaced identities are removed.
+- The actual app opens a borderless, display-sized laptop preview and shares the same
+  selection/image with the guest view. Hover arrows/X, click dismissal and keyboard
+  navigation are supported. Verified ImageIO copies are capped at 2560 pixels, decoded
+  off main and watermarked. Originals are untouched.
+- Multi-selection captures models, newest-first, for one digital-only draft. All source
+  digests and attachment copies must succeed before handoff. Existing text, orientation,
+  metadata and GPS policies apply to each image. Share preparation is off main.
+  A failed draft after a queued Print & Digital action retries without printing again.
+  Sheet state and late completions remain request-scoped.
+- Recents persist up to 20 normalized, distinct phone numbers locally. Only a tracked
+  sharing-service completion records its recipient; cancellation/failure and recipient-free
+  drafts do not. Clearing is available in the sheet and Settings. This is not delivery evidence.
+
+**Verified locally:** the real Debug `xcodebuild` passed with the existing project, scheme,
+deployment target, signing and SDK embedding. The runner compiled arm64 and x86_64; execution
+was native Apple Silicon on Mac13,2, macOS 27.2.1, with three connected displays.
+The existing `check-folder-lifecycle.sh` passed all 313 assertions. A final targeted runner
+pass returned **15 PASS, 0 FAIL, 0 SKIP**: N03, N04, N06-N09, N11-N14 and A01-A05.
+It used synthetic photos, stub print/share sinks for native action tests, and isolated copies
+of the built app for real-window tests. Event preferences and the event log were unchanged.
+
+N12 verifies historical/partial groups, arrivals/removals, preview identity and the 2560-pixel
+cap; N08 checks preview EXIF orientations 1-8. N13 drives thumbnail, keyboard, click-dismissal
+and batch-selection handlers. N14 checks one-draft item shape, stale/missing members, failed
+copies, same-name attachments, source preservation, cache capacity/persistence/clearing and
+request-specific completion/cancellation callbacks. A05 exercises the actual display-sized
+laptop/guest preview, hover arrows/X, batch sheet, recent-number selection and clear control;
+it cancels without opening Messages or printing. N04 verifies digital-only retry after a
+queued print and a failed draft.
+
+Negative controls were built only from disposable source copies: `gridpage` and `preview`
+failed N12; `batchverify` and `recentlimit` failed N14. Production source was never mutated.
+The restored final positive pass succeeded. The 40-large-JPEG check measured a 0.035-second
+worst main-thread scan stall (0.75-second limit) and 585 MB peak memory; this is not an Intel
+event-Mac performance result.
+
+### Feedback Device Checks Still Needed
+
+The local machine is not the older event laptop or event TV. Real Messages handoff/sending
+was not authorized or performed; synthetic callbacks do not establish actual service behavior.
+
+1. **Event laptop and TV:** use a disposable folder with at least 12 synthetic photos.
+   Browse Previous/Next/Latest, open an older preview, navigate with keys and hover arrows,
+   dismiss by click/X/Escape, and add photos while browsing. Good: both screens show the same
+   photo, badges match the TV group, arrivals do not shift earlier selections, and Latest
+   resumes live arrivals. Bad: mismatched images/numbers, shifted selection or UI stalls.
+   Disconnect/reconnect the TV during preview; the laptop must stay usable and the reconnected
+   guest view must show the current selection.
+2. **Authorized Messages check:** open addressed and recipient-free drafts with several
+   synthetic images. Good: one editable draft, every selected attachment, correct text and
+   GPS policy, and no automatic sending. Cancel a request and check that it adds no recent
+   number. Separately authorize sending to a test recipient if needed to qualify the actual
+   completion callback; check deduplication and clearing afterward. A draft or callback is
+   not proof of delivery.
+3. **Send back:** Mac model/OS, display arrangement, which numbered checks passed/failed,
+   and sanitized screenshots of failures or a runner report. Do not include guest photos,
+   real phone numbers, folder paths or raw diagnostic exports.
+
 ## Review Baseline
 
 - Date: 2026-10-27. Source: `main` at `1a7089b511994816e5d7011851ef8796887e05d8`.

@@ -15,11 +15,18 @@ extension Notification.Name {
     static let refreshDisplaysRequested = Notification.Name("RefreshDisplaysRequested")
 }
 
+private final class PhotoPreviewWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+}
+
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var assistantWindow: NSWindow!
     var guestWindow: NSWindow?
     var photoManager: PhotoManager!
     var sonyCameraManager: SonyCameraManager!
+    private var previewWindow: NSWindow?
+    private var previewObservation: AnyCancellable?
     private var screenChangeObserver: NSObjectProtocol?
     private var refreshDisplaysRequestedObserver: NSObjectProtocol?
     private var pendingScreenChangeWorkItem: DispatchWorkItem?
@@ -102,6 +109,31 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
         // 2. Guest View (Secondary Screen) — created/updated by refreshDisplayLayout()
         refreshDisplayLayout()
+        previewObservation = photoManager.$presentation
+            .map { $0.previewPhoto != nil }
+            .removeDuplicates()
+            .sink { [weak self] showing in self?.updatePreviewWindow(showing: showing) }
+    }
+
+    private func updatePreviewWindow(showing: Bool) {
+        guard showing else {
+            if previewWindow?.isVisible == true {
+                previewWindow?.orderOut(nil)
+                assistantWindow.makeKeyAndOrderFront(nil)
+            }
+            return
+        }
+        guard let screen = NSScreen.screens.first else { return }
+        if previewWindow == nil {
+            let window = PhotoPreviewWindow(contentRect: screen.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.title = "Photo Preview"
+            window.backgroundColor = .black
+            window.level = .screenSaver
+            window.contentView = NSHostingView(rootView: PhotoPreviewView().environmentObject(photoManager))
+            previewWindow = window
+        }
+        previewWindow?.setFrame(screen.frame, display: true)
+        previewWindow?.makeKeyAndOrderFront(nil)
     }
 
     /// Centers a window of `size` in `visible`, shrinking it to fit; works for nonzero and negative origins.
@@ -127,6 +159,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         ErrorLog.shared.log("Displays refreshed: \(screens.count) screen(s) detected.")
 
         placeAssistantOnPrimary(screens)
+        if photoManager.presentation.previewPhoto != nil {
+            updatePreviewWindow(showing: true)
+        }
 
         if screens.count > 1 {
             let secondaryScreen = screens[1]

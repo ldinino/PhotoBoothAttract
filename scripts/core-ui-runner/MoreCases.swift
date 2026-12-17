@@ -83,6 +83,9 @@ func moreCases() {
             if let thumbnail = PhotoModel(url: url)?.thumbnail.cgImage(forProposedRect: nil, context: nil, hints: nil) {
                 expect(cornerClasses(thumbnail) == want, "EXIF \(orientation) guest/assistant thumbnail corners \(cornerClasses(thumbnail)), want \(want)")
             } else { failures.append("EXIF \(orientation): no thumbnail") }
+            if case .success(let preview) = PhotoModel(url: url)?.previewCGImage() {
+                expect(cornerClasses(preview) == want, "EXIF \(orientation) full-screen preview has wrong orientation")
+            } else { failures.append("EXIF \(orientation): no full-screen preview") }
         }
     }
 
@@ -145,6 +148,225 @@ func moreCases() {
         delegate.assistantWindow.setFrameOrigin(NSPoint(x: secondary.midX, y: secondary.midY))
         delegate.refreshDisplayLayout()
         expect(NSScreen.screens[0].visibleFrame.contains(delegate.assistantWindow.frame), "refresh did not return assistant to primary: \(delegate.assistantWindow.frame)")
+    }
+
+    runCase("N12", "NATIVE", "Historical grids and synchronized preview keep photo identities across arrivals and removals") {
+        let folder = makeFolder("browsing")
+        for n in 1...9 { writeNumbered(n, in: folder) }
+        let host = Host(folder: folder)
+        defer { host.close() }
+        waitFor("nine browsing photos", 10) { host.manager.photos.count == 9 && !host.manager.isRefreshing }
+        let photos = host.manager.photos
+        var state = PhotoPresentation()
+        expect(state.gridPhotos(in: photos) == Array(photos.prefix(4)), "default grid is not latest four")
+        state.showOlderGrid(in: photos)
+        expect(state.gridPhotos(in: photos) == Array(photos[4..<8]), "previous grid is not the preceding four")
+        let page = state.gridPhotos(in: photos)
+        state.showOlderGrid(in: photos)
+        expect(state.gridPhotos(in: photos) == [photos[8]] && state.olderGrid(in: photos).isEmpty, "partial last page or older boundary is wrong")
+        state.showNewerGrid(in: photos)
+        expect(state.gridPhotos(in: photos) == page, "next grid did not return to the same four")
+        state.showNewerGrid(in: photos)
+        expect(state.historicalGrid == nil, "next grid did not return to live latest")
+
+        host.manager.presentation.showOlderGrid(in: photos)
+        let guest = host.showGuest(width: 800, height: 600)
+        let classes = page.map { classify(palette[(Int($0.url.lastPathComponent.split(separator: "-")[1])! - 1) % 5]) }
+        guestExpectations(host.manager, classes, guest, label: "historical grid")
+        writeNumbered(10, in: folder)
+        waitFor("arrival while browsing", 8) { host.manager.photos.count == 10 }
+        expect(host.manager.presentation.gridPhotos(in: host.manager.photos) == page, "arrival shifted the historical grid")
+        guestExpectations(host.manager, classes, guest, label: "historical grid after arrival")
+
+        let selected = photos[5]
+        host.manager.showPreview(selected)
+        waitFor("full-screen preview decoded", 8) { host.manager.previewImage != nil }
+        expect(host.manager.presentation.previewPhoto == selected, "preview opened a different photo")
+        let bitmap = rep(of: guest.contentView!)
+        expect(sampleClass(bitmap, view: guest.contentView!, rect: guest.contentView!.bounds) == classes[1], "guest did not render the selected preview")
+        writeNumbered(11, in: folder)
+        waitFor("arrival during preview", 8) { host.manager.photos.count == 11 }
+        expect(host.manager.presentation.previewPhoto == selected, "new arrival retargeted preview")
+        host.manager.movePreview(by: 1)
+        expect(host.manager.presentation.previewPhoto == photos[6], "right navigation did not move to the next older photo")
+        host.manager.movePreview(by: -1)
+        expect(host.manager.presentation.previewPhoto == selected, "left navigation did not return to the selected photo")
+        host.manager.dismissPreview()
+        expect(host.manager.presentation.gridPhotos(in: host.manager.photos) == page, "closing preview changed the historical grid")
+        guestExpectations(host.manager, classes, guest, label: "grid after preview dismissal")
+
+        state.showPreview(photos[0], in: photos)
+        expect(!state.movePreview(by: -1) && state.previewPhoto == photos[0], "preview moved past the newest boundary")
+        state.showPreview(photos[8], in: photos)
+        expect(!state.movePreview(by: 1) && state.previewPhoto == photos[8], "preview moved past the oldest boundary")
+        state.showPreview(selected, in: photos)
+        state.reconcile(with: photos.filter { $0 != photos[0] })
+        expect(state.previewPhoto == selected, "removing a neighbor retargeted preview")
+        state.reconcile(with: photos.filter { $0 != selected })
+        expect(state.previewPhoto == nil, "removing selected preview left a stale photo visible")
+        state.showOlderGrid(in: photos)
+        state.reconcile(with: photos.filter { $0 != photos[5] })
+        expect(state.gridPhotos(in: photos) == page.filter { $0 != photos[5] }, "historical page retained a removed revision or added unrelated photos")
+        state.reconcile(with: [])
+        expect(state.historicalGrid == nil && state.previewPhoto == nil, "folder change retained presentation state")
+
+        let original = sha(selected.url)
+        let decoded = selected.previewCGImage()
+        if case .success(let image) = decoded {
+            expect(max(image.width, image.height) <= 2560 && image.width == 640, "preview upscaled or exceeded its pixel cap")
+        } else { failures.append("valid source did not decode for preview") }
+        expect(sha(selected.url) == original, "preview modified the original")
+        let largeURL = folder.appendingPathComponent("large-preview.jpg")
+        let largeContext = makeContext(4000, 3000)
+        draw(largeContext, width: 4000, height: 3000, background: palette[0], label: nil)
+        writeImage(largeContext.makeImage()!, to: largeURL, type: .jpeg)
+        let largeOriginal = sha(largeURL)
+        if case .success(let image) = PhotoModel(url: largeURL)?.previewCGImage() {
+            expect(max(image.width, image.height) == 2560, "large preview did not downsample to its 2560-pixel cap")
+        } else { failures.append("large source did not decode for preview") }
+        expect(sha(largeURL) == largeOriginal, "large preview changed the original")
+        writeNumbered(2, in: folder, name: selected.url.lastPathComponent, color: 1)
+        if case .failure(.changed) = selected.previewCGImage() {} else { failures.append("preview accepted replaced bytes") }
+        try! FileManager.default.removeItem(at: selected.url)
+        if case .failure(.unavailable) = selected.previewCGImage() {} else { failures.append("preview accepted a missing source") }
+    }
+
+    runCase("N13", "NATIVE", "Assistant preview, grid paging, and multi-selection handlers (stub Messages)") {
+        try requireAX()
+        let folder = makeFolder("feedback-ui")
+        for n in 1...8 { writeNumbered(n, in: folder) }
+        let host = Host(folder: folder)
+        defer { host.close() }
+        let window = host.showAssistant(width: 1024, height: 900)
+        waitFor("eight UI photos", 10) { host.manager.photos.count == 8 && hasText(window, "photo-8-blue.jpg") }
+        press(window, "Previous 4")
+        waitFor("historical page via button") { host.manager.presentation.historicalGrid?.count == 4 }
+        expect(host.manager.presentation.historicalGrid == Array(host.manager.photos[4..<8]), "Previous 4 handler showed the wrong page")
+        press(window, "Next 4")
+        waitFor("live page via button") { host.manager.presentation.historicalGrid == nil }
+        press(window, "Preview photo-8-blue.jpg")
+        waitFor("thumbnail opens preview") { host.manager.presentation.previewPhoto == host.manager.photos[0] && host.manager.previewImage != nil }
+        let chosen = host.manager.presentation.previewPhoto
+        let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                  context: nil, characters: "\u{f703}", charactersIgnoringModifiers: "\u{f703}", isARepeat: false, keyCode: 124)!
+        window.sendEvent(key)
+        guard waitFor("Right Arrow renders the older preview", 6, {
+            host.manager.presentation.previewPhoto == host.manager.photos[1] && host.manager.previewImage != nil && hasText(window, "Photo preview")
+        }) else { dumpTree(window); return }
+        press(window, "Photo preview")
+        waitFor("clicking photo dismisses preview") { host.manager.presentation.previewPhoto == nil }
+        press(window, "Preview photo-8-blue.jpg")
+        waitFor("preview for Escape check") { host.manager.presentation.previewPhoto != nil && host.manager.previewImage != nil && hasText(window, "Photo preview") }
+        let escape = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                     context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53)!
+        window.sendEvent(escape)
+        waitFor("Escape closes preview") { host.manager.presentation.previewPhoto == nil }
+        expect(chosen != nil, "no initial preview was captured")
+
+        press(window, "Select photo-8-blue.jpg")
+        press(window, "Select photo-7-green.jpg")
+        waitFor("two selected photos") { hasText(window, "2 selected") }
+        stub.reset()
+        press(window, "Digital Selected")
+        waitFor("batch sheet") { window.attachedSheet != nil && hasText(window, "2 photos selected") }
+        writeNumbered(9, in: folder)
+        waitFor("arrival while batch sheet open") { host.manager.photos.count == 9 }
+        press(window, "Send without number", sheetsOnly: true)
+        waitFor("one draft with two captured photos") { stub.shares.count == 2 && window.attachedSheet == nil }
+        expect(stub.order == ["share"] && stub.prints.isEmpty, "batch used multiple drafts or printed")
+        expect(stub.shares.map(\.name) == ["photo-8-blue.jpg", "photo-7-green.jpg"], "arrival retargeted batch selection")
+        press(window, "Clear Selection")
+        waitFor("selection cleared") { hasText(window, "0 selected") }
+    }
+
+    runCase("N14", "NATIVE", "Batch identity, all-or-nothing attachments, draft shape, and local 20-recipient cache") {
+        let folder = makeFolder("batch")
+        let urls = (1...3).map { writeNumbered($0, in: folder) }
+        let photos = urls.map { PhotoModel(url: $0)! }
+        let originals = urls.map(sha)
+        var done = false, error: PhotoSourceError?
+        var readsOnMain = false
+        stub.reset()
+        PhotoModel.perform(photos: [photos[2], photos[0]], print: false, share: true, recipient: "+15550000001", sinks: stub.sinks,
+                           read: { url in readsOnMain = readsOnMain || Thread.isMainThread; return try? Data(contentsOf: url) }) {
+            expect(Thread.isMainThread, "batch completed off main")
+            error = $0; done = true
+        }
+        waitFor("batch completed") { done }
+        expect(error == nil && !readsOnMain, "batch failed or read source files on main")
+        expect(stub.order == ["share"] && stub.prints.isEmpty, "batch did not use a single digital-only draft")
+        expect(stub.shares.map(\.name) == [urls[2].lastPathComponent, urls[0].lastPathComponent], "batch changed captured order")
+        expect(stub.shares.allSatisfy { $0.recipient == "+15550000001" }, "batch recipient was not preserved")
+
+        let attachments = stub.shares.map { MessageAttachment(data: $0.data, name: "same-name.jpg") }
+        let copies = MessageManager.shared.attachmentURLs(for: attachments, stripGPS: true)
+        defer { copies?.forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
+        expect(copies?.count == 2 && Set(copies ?? []).count == 2, "same-named batch attachments collided")
+        expect(copies?.allSatisfy { !MessageManager.containsGPS(at: $0) } == true, "batch attachment bypassed GPS stripping")
+        if let copies {
+            let items = MessageManager.draftItems(text: "Synthetic draft", attachments: copies)
+            expect(items.count == 3 && items[0] as? String == "Synthetic draft" && Array(items.dropFirst()).compactMap { $0 as? URL } == copies,
+                   "draft shape is not one text followed by every attachment")
+            expect(MessageManager.draftItems(text: nil, attachments: copies).compactMap { $0 as? URL } == copies, "blank draft lost attachments")
+        }
+        let attachmentRoot = ownedRoot.appendingPathComponent("attachments/PhotoBoothAttract-messages")
+        let before = Set((try? FileManager.default.contentsOfDirectory(atPath: attachmentRoot.path)) ?? [])
+        let bad = MessageManager.shared.attachmentURLs(for: [attachments[0], MessageAttachment(data: Data([0, 1, 2]), name: "broken.jpg")], stripGPS: true)
+        expect(bad == nil, "failed batch produced partial attachments")
+        expect(Set((try? FileManager.default.contentsOfDirectory(atPath: attachmentRoot.path)) ?? []) == before, "failed batch leaked unused attachment directories")
+        expect(zip(urls, originals).allSatisfy { sha($0) == $1 }, "batch preparation modified original photos")
+
+        writeNumbered(4, in: folder, name: urls[1].lastPathComponent)
+        stub.reset(); done = false; error = nil
+        PhotoModel.perform(photos: [photos[0], photos[1]], print: false, share: true, sinks: stub.sinks) { error = $0; done = true }
+        waitFor("stale batch rejected") { done }
+        expect(error == .changed && stub.shares.isEmpty, "stale member allowed a partial or wrong draft")
+        try! FileManager.default.removeItem(at: urls[1])
+        done = false; error = nil
+        PhotoModel.perform(photos: [photos[0], photos[1]], print: false, share: true, sinks: stub.sinks) { error = $0; done = true }
+        waitFor("missing batch rejected") { done }
+        expect(error == .unavailable && stub.shares.isEmpty, "missing member allowed a partial draft")
+        let failedSink = ActionSinks(print: { _, _ in true }, share: { _, _, completion in completion(.messageFailed) })
+        done = false; error = nil
+        PhotoModel.perform(photos: [photos[0]], print: false, share: true, sinks: failedSink) { error = $0; done = true }
+        waitFor("share failure propagated") { done }
+        expect(error == .messageFailed, "share failure became success")
+        done = false; error = nil
+        PhotoModel.perform(photos: [photos[0]], print: true, share: true, recipient: "+", sinks: stub.sinks) { error = $0; done = true }
+        expect(done && error == .invalidRecipient && stub.prints.isEmpty && stub.shares.isEmpty, "invalid recipient triggered printing or sharing")
+
+        let domain = "org.photoboothattract.recents-test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: domain)!
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let history = RecentRecipients(defaults: defaults)
+        let numbers = (1...21).map { String(format: "+1555000%04d", $0) }
+        numbers.forEach(history.record)
+        expect(history.numbers == Array(numbers.reversed().prefix(20)), "history is not newest-first and capped at exactly 20")
+        history.record("+1 (555) 000-0002")
+        expect(history.numbers.first == numbers[1] && history.numbers.count == 20 && Set(history.numbers).count == 20, "formatted repeat was not deduplicated/promoted")
+        expect(RecentRecipients(defaults: defaults).numbers == history.numbers, "recent numbers did not persist")
+        for badNumber in ["", "+", "++1555", "1555+", "abc", "555ext2"] {
+            expect(MessageManager.normalizedPhoneNumber(badNumber) == nil, "invalid phone number accepted")
+        }
+        history.clear()
+        expect(history.numbers.isEmpty && defaults.object(forKey: RecentRecipients.key) == nil && RecentRecipients(defaults: defaults).numbers.isEmpty, "clear did not remove persistent recipient cache")
+
+        let manager = MessageManager()
+        manager.recentRecipients.clear()
+        defer { manager.recentRecipients.clear() }
+        let completed = NSSharingService(title: "Synthetic completed request", image: NSImage(), alternateImage: nil) {}
+        let cancelled = NSSharingService(title: "Synthetic cancelled request", image: NSImage(), alternateImage: nil) {}
+        manager.activeRequests[ObjectIdentifier(completed)] = MessageManager.DraftRequest(service: completed, recipient: numbers[0])
+        manager.activeRequests[ObjectIdentifier(cancelled)] = MessageManager.DraftRequest(service: cancelled, recipient: numbers[1])
+        manager.sharingService(cancelled, didFailToShareItems: [], error: NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError))
+        expect(manager.recentRecipients.numbers.isEmpty, "failed/cancelled sharing cached a recipient")
+        manager.sharingService(completed, didShareItems: [])
+        expect(manager.recentRecipients.numbers == [numbers[0]] && manager.activeRequests.isEmpty, "completion cached the wrong request or retained the service")
+        manager.sharingService(cancelled, didShareItems: [])
+        expect(manager.recentRecipients.numbers == [numbers[0]], "late callback resurrected a cancelled recipient")
+        manager.activeRequests[ObjectIdentifier(completed)] = MessageManager.DraftRequest(service: completed, recipient: nil)
+        manager.sharingService(completed, didShareItems: [])
+        expect(manager.recentRecipients.numbers == [numbers[0]], "recipient-free draft invented a recent number")
     }
 }
 
@@ -233,7 +455,7 @@ final class AppInstance {
     func pressButton(containing needle: String) -> Bool {
         func walk(_ e: AXUIElement, _ depth: Int) -> AXUIElement? {
             guard depth < 30 else { return nil }
-            if (axValue(e, kAXRoleAttribute) as? String) == kAXButtonRole,
+            if [kAXButtonRole, kAXMenuButtonRole, kAXPopUpButtonRole, kAXMenuItemRole].contains((axValue(e, kAXRoleAttribute) as? String) ?? ""),
                [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute].contains(where: { (axValue(e, $0) as? String)?.contains(needle) == true }) { return e }
             for child in (axValue(e, kAXChildrenAttribute) as? [AXUIElement]) ?? [] { if let hit = walk(child, depth + 1) { return hit } }
             return nil
@@ -260,7 +482,8 @@ let missingAccessibility = "Accessibility permission is not granted. In System S
 func appCases(app: URL?, info: [String: Any]?) {
     guard let app, let info else {
         for (id, title) in [("A01", "Actual-app launch, empty state, display lifecycle"), ("A02", "Actual-app saved-folder restoration, live arrivals, incomplete write, replacement, disappearance, refresh"),
-                            ("A03", "Actual-app folder switch (relaunch on a second saved folder)"), ("A04", "Operator preferences and log untouched")] {
+                            ("A03", "Actual-app folder switch (relaunch on a second saved folder)"), ("A04", "Operator preferences and log untouched"),
+                            ("A05", "Actual-app full-screen preview and batch sheet; never prints or opens Messages")] {
             runCase(id, "APP", title) { throw Skip(reason: "no app bundle supplied (--app \"path/to/PhotoBooth Assistant.app\")") }
         }
         return
@@ -342,6 +565,69 @@ func appCases(app: URL?, info: [String: Any]?) {
         defer { instance.quit() }
         waitFor("second folder shown", 12) { instance.has("Watching: \(folder.lastPathComponent)") && instance.has("photo-5-purple.jpg") }
         expect(!instance.has("photo-1-red.jpg"), "photos from the first folder remain")
+    }
+
+    runCase("A05", "APP", "Actual-app full-screen preview and batch sheet; never prints or opens Messages") {
+        guard trusted else { throw Skip(reason: missingAccessibility) }
+        let folder = makeFolder("app-feedback")
+        for n in 1...8 { writeNumbered(n, in: folder) }
+        guard let instance = AppInstance(app: app, info: info) else { return }
+        instance.seed(folder: folder)
+        let recentNumber = "+15550000001"
+        let defaults = UserDefaults(suiteName: instance.bundleID)!
+        defaults.set([recentNumber], forKey: RecentRecipients.key)
+        defaults.synchronize()
+        guard instance.launch() else { return }
+        defer { instance.quit() }
+        waitFor("feedback photos restored", 12) { instance.has("photo-8-blue.jpg") && instance.has("photo-7-green.jpg") }
+        expect(instance.pressButton(containing: "Previous 4"), "previous grid button missing")
+        waitFor("earlier TV page") { instance.has("TV: Earlier photos") }
+        expect(instance.pressButton(containing: "Latest"), "latest grid button missing")
+        waitFor("live TV page") { instance.has("TV: Latest photos") }
+        expect(instance.pressButton(containing: "Preview photo-8-blue.jpg"), "thumbnail preview button missing")
+        waitFor("laptop full-screen preview") { instance.windows().contains { $0.title == "Photo Preview" } }
+        let primary = NSScreen.screens[0].frame
+        let expected = CGRect(x: primary.minX, y: 0, width: primary.width, height: primary.height)
+        let preview = instance.windows().first { $0.title == "Photo Preview" }?.frame
+        expect(preview.map { abs($0.minX - expected.minX) < 2 && abs($0.minY - expected.minY) < 2 &&
+            abs($0.width - expected.width) < 2 && abs($0.height - expected.height) < 2 } == true, "laptop preview does not cover primary display: \(String(describing: preview))")
+        if NSScreen.screens.count > 1 {
+            let windows = (axValue(instance.element, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+            if let guest = windows.first(where: { axValue($0, kAXTitleAttribute) as? String == "Guest TV" }) {
+                var strings: [String] = []
+                axStrings(guest, into: &strings)
+                expect(strings.contains("Photo preview"), "guest did not switch to shared preview")
+            } else { failures.append("guest window missing during preview") }
+        }
+        NSRunningApplication(processIdentifier: instance.process!.processIdentifier)?.activate(options: [])
+        let cursor = CGEvent(source: nil)?.location
+        defer {
+            if let cursor { CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: cursor, mouseButton: .left)?.post(tap: .cghidEventTap) }
+        }
+        let mouse = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                            mouseCursorPosition: CGPoint(x: primary.midX, y: primary.height / 2), mouseButton: .left)
+        mouse?.postToPid(instance.process!.processIdentifier)
+        waitFor("actual preview hover controls") { instance.has("Close preview") && instance.has("Older photo") }
+        expect(instance.pressButton(containing: "Older photo"), "actual older arrow missing")
+        expect(instance.pressButton(containing: "Newer photo"), "actual newer arrow missing")
+        expect(instance.pressButton(containing: "Close preview"), "actual preview X missing")
+        waitFor("laptop preview closes") { !instance.windows().contains { $0.title == "Photo Preview" } }
+        expect(instance.pressButton(containing: "Select photo-8-blue.jpg"), "first selection button missing")
+        expect(instance.pressButton(containing: "Select photo-7-green.jpg"), "second selection button missing")
+        waitFor("two selected in actual app") { instance.has("2 selected") }
+        expect(instance.pressButton(containing: "Digital Selected"), "batch draft button missing")
+        waitFor("captured batch sheet") { instance.has("2 photos selected") && instance.has("Send without number") }
+        expect(instance.has("Recent recipients"), "recent recipient picker missing")
+        expect(instance.pressButton(containing: "Recent recipients"), "recent picker could not open")
+        waitFor("saved recent number offered") { instance.has(recentNumber) }
+        expect(instance.pressButton(containing: recentNumber), "recent number could not be selected")
+        waitFor("recent number fills recipient field") { instance.has(recentNumber) }
+        expect(instance.pressButton(containing: "Recent recipients"), "recent picker could not reopen")
+        expect(instance.pressButton(containing: "Clear Recent Numbers"), "clear recipient cache control missing")
+        waitFor("recent cache cleared from sheet") { !instance.has("Recent recipients") }
+        expect(instance.pressButton(containing: "Cancel"), "batch cancel missing")
+        waitFor("batch cancelled without output") { !instance.has("Send without number") }
+        expect(instance.process?.isRunning == true, "app exited during feedback flows")
     }
 
     runCase("A04", "APP", "Operator preferences and log untouched") {

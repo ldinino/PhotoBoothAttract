@@ -421,6 +421,7 @@ final class StubSinks {
     var shares: [(data: Data, name: String, recipient: String?)] = []
     var order: [String] = []
     var printResults: [Bool] = []
+    var shareResults: [PhotoSourceError?] = []
     var during: (() -> Void)?
     var sinks: ActionSinks {
         ActionSinks(
@@ -429,9 +430,14 @@ final class StubSinks {
                 during?()
                 return printResults.isEmpty ? true : printResults.removeFirst()
             },
-            share: { [self] data, name, recipient in during?(); shares.append((data, name, recipient)); order.append("share") })
+            share: { [self] attachments, recipient, completion in
+                during?()
+                shares += attachments.map { ($0.data, $0.name, recipient) }
+                order.append("share")
+                completion(shareResults.isEmpty ? nil : shareResults.removeFirst())
+            })
     }
-    func reset() { prints = []; shares = []; order = []; printResults = []; during = nil }
+    func reset() { prints = []; shares = []; order = []; printResults = []; shareResults = []; during = nil }
 }
 let stub = StubSinks()
 
@@ -694,6 +700,16 @@ func nativeCases() {
         waitFor("cancel dismisses after failure", 4) { window.attachedSheet == nil }
         expect(stub.shares.isEmpty, "cancel after failure shared")
 
+        stub.reset(); stub.shareResults = [.messageFailed, nil]
+        press(window, "Print & Digital", index: 0)
+        waitFor("sheet before draft failure", 4) { window.attachedSheet != nil && hasText(window, "Send without number") }
+        press(window, "Send without number", sheetsOnly: true)
+        waitFor("queued print and failed draft explained", 4) { hasText(window, "Retry opens only the digital draft") }
+        expect(stub.prints.count == 1, "draft failure did not follow a single queued print")
+        press(window, "Send without number", sheetsOnly: true)
+        waitFor("digital-only retry closes the sheet", 4) { window.attachedSheet == nil }
+        expect(stub.prints.count == 1 && stub.order == ["print", "share", "share"], "draft retry queued a duplicate print")
+
         stub.reset()
         let rows = nodes(window, "Digital Only", role: kAXButtonRole).sorted { $0.frame.minY < $1.frame.minY }
         guard rows.count > 2 else { failures.append("expected 3 'Digital Only' buttons, found \(rows.count)"); host.close(); return }
@@ -882,7 +898,7 @@ if let appPath {
     if appInfo == nil { say("ABORT: \(appPath) is not an app bundle (no Contents/Info.plist)."); cleanup(); exit(3) }
 }
 
-let knownCases = selfTest ? (1...4).map { "S\($0)" } : (1...11).map { String(format: "N%02d", $0) } + (1...4).map { "A0\($0)" }
+let knownCases = selfTest ? (1...4).map { "S\($0)" } : (1...14).map { String(format: "N%02d", $0) } + (1...5).map { "A0\($0)" }
 if let only = option("--only") {
     let tokens = only.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
     let bad = tokens.filter { !knownCases.contains($0) }
