@@ -239,10 +239,10 @@ func moreCases() {
         defer { host.close() }
         let window = host.showAssistant(width: 1024, height: 900)
         waitFor("eight UI photos", 10) { host.manager.photos.count == 8 && hasText(window, "photo-8-blue.jpg") }
-        press(window, "Previous 4")
+        press(window, "Older 4")
         waitFor("historical page via button") { host.manager.presentation.historicalGrid?.count == 4 }
-        expect(host.manager.presentation.historicalGrid == Array(host.manager.photos[4..<8]), "Previous 4 handler showed the wrong page")
-        press(window, "Next 4")
+        expect(host.manager.presentation.historicalGrid == Array(host.manager.photos[4..<8]), "Older 4 handler showed the wrong page")
+        press(window, "Newer 4")
         waitFor("live page via button") { host.manager.presentation.historicalGrid == nil }
         press(window, "Preview photo-8-blue.jpg")
         waitFor("thumbnail opens preview") { host.manager.presentation.previewPhoto == host.manager.photos[0] && host.manager.previewImage != nil }
@@ -265,18 +265,18 @@ func moreCases() {
 
         press(window, "Select photo-8-blue.jpg")
         press(window, "Select photo-7-green.jpg")
-        waitFor("two selected photos") { hasText(window, "2 selected") }
+        waitFor("two selected photos") { hasText(window, "Open Draft (2)") }
         stub.reset()
-        press(window, "Digital Selected")
+        press(window, "Open Draft (2)")
         waitFor("batch sheet") { window.attachedSheet != nil && hasText(window, "2 photos selected") }
         writeNumbered(9, in: folder)
         waitFor("arrival while batch sheet open") { host.manager.photos.count == 9 }
-        press(window, "Send without number", sheetsOnly: true)
+        press(window, "Open Without Number", sheetsOnly: true)
         waitFor("one draft with two captured photos") { stub.shares.count == 2 && window.attachedSheet == nil }
         expect(stub.order == ["share"] && stub.prints.isEmpty, "batch used multiple drafts or printed")
         expect(stub.shares.map(\.name) == ["photo-8-blue.jpg", "photo-7-green.jpg"], "arrival retargeted batch selection")
         press(window, "Clear Selection")
-        waitFor("selection cleared") { hasText(window, "0 selected") }
+        waitFor("selection cleared") { !hasText(window, "Clear Selection") }
     }
 
     runCase("N14", "NATIVE", "Batch identity, all-or-nothing attachments, draft shape, and local 20-recipient cache") {
@@ -367,6 +367,62 @@ func moreCases() {
         manager.activeRequests[ObjectIdentifier(completed)] = MessageManager.DraftRequest(service: completed, recipient: nil)
         manager.sharingService(completed, didShareItems: [])
         expect(manager.recentRecipients.numbers == [numbers[0]], "recipient-free draft invented a recent number")
+    }
+
+    runCase("N15", "NATIVE", "UI polish: cooperative chrome hidden, conditional selection bar, guest preview chrome-free, non-stretching buttons") {
+        try requireAX()
+        let folder = makeFolder("polish")
+        for n in 1...3 { writeNumbered(n, in: folder) }
+        let host = Host(folder: folder)
+        defer { host.close() }
+        let window = host.showAssistant(width: 1024, height: 768)
+        waitFor("polish rows listed", 8) { host.manager.photos.count == 3 && hasText(window, "photo-3-blue.jpg") }
+
+        expect(!hasText(window, "Camera: Cooperative"), "Cooperative camera pill should be hidden in Assistant window")
+        expect(!hasText(window, "Clear Selection") && !hasText(window, "Open Draft ("), "multi-selection bar should be absent at 0 selected")
+
+        let widePrintDigital = nodes(window, "Print & Digital", role: kAXButtonRole)
+        let widePrintOnly = nodes(window, "Print Only", role: kAXButtonRole)
+        let wideDigitalOnly = nodes(window, "Digital Only", role: kAXButtonRole)
+        expect(widePrintDigital.count == 3 && widePrintOnly.count == 3 && wideDigitalOnly.count == 3, "expected 3 action button triplets at 1024 pt")
+        expect((widePrintDigital + widePrintOnly + wideDigitalOnly).allSatisfy { $0.frame.width > 60 && $0.frame.width <= 160 && $0.frame.height >= 28 },
+               "row action buttons stretched or collapsed at 1024 pt: \((widePrintDigital + widePrintOnly + wideDigitalOnly).map { $0.frame.size })")
+
+        press(window, "Select photo-3-blue.jpg")
+        press(window, "Select photo-2-green.jpg")
+        waitFor("conditional selection bar shown") { hasText(window, "Open Draft (2)") && hasText(window, "Clear Selection") }
+        press(window, "Clear Selection")
+        waitFor("conditional selection bar hidden again") { !hasText(window, "Clear Selection") && !hasText(window, "Open Draft (") }
+
+        window.setContentSize(NSSize(width: 480, height: 768))
+        spin(0.4)
+        let narrowPrintDigital = nodes(window, "Print & Digital", role: kAXButtonRole).sorted { $0.frame.minY < $1.frame.minY }
+        let narrowPrintOnly = nodes(window, "Print Only", role: kAXButtonRole).sorted { $0.frame.minY < $1.frame.minY }
+        let narrowDigitalOnly = nodes(window, "Digital Only", role: kAXButtonRole).sorted { $0.frame.minY < $1.frame.minY }
+        expect(narrowPrintDigital.count == 3 && narrowPrintOnly.count == 3 && narrowDigitalOnly.count == 3, "action buttons missing at 480 pt")
+        if let a = narrowPrintDigital.first, let b = narrowPrintOnly.first, let c = narrowDigitalOnly.first {
+            expect(!a.frame.intersects(b.frame) && !b.frame.intersects(c.frame) && !a.frame.intersects(c.frame),
+                   "narrow row action buttons overlap: \(a.frame), \(b.frame), \(c.frame)")
+            expect(a.frame.height >= 28 && b.frame.height >= 28 && c.frame.height >= 28,
+                   "narrow row action buttons below minimum hit target height")
+        }
+        if let selectNode = nodes(window, "Select photo-3-blue.jpg", role: kAXButtonRole).first,
+           let badgeNode = nodes(window, "1").first(where: { $0.role == "AXStaticText" && $0.label == "1" }) {
+            expect(!selectNode.frame.intersects(badgeNode.frame), "selection checkbox overlaps badge 1 at 480 pt: \(selectNode.frame) vs \(badgeNode.frame)")
+        }
+
+        let guest = host.showGuest(width: 800, height: 600)
+        let selected = host.manager.photos[0]
+        try! FileManager.default.removeItem(at: selected.url)
+        host.manager.showPreview(selected)
+        waitFor("preview error populated on missing file", 6) { host.manager.previewError != nil }
+        spin(0.3)
+        expect(!hasText(guest, "Close preview") && !hasText(guest, "Newer photo") && !hasText(guest, "Older photo"),
+               "Guest TV preview exposed interactive hover controls")
+        expect(!hasText(guest, "no longer available") && !hasText(guest, "Close the preview"),
+               "Guest TV preview exposed assistant-directed error prose")
+        expect(nodes(guest, "", role: kAXButtonRole).isEmpty, "Guest TV preview exposed interactive buttons")
+        host.manager.dismissPreview()
     }
 }
 
@@ -497,7 +553,7 @@ func appCases(app: URL?, info: [String: Any]?) {
         guard let instance = AppInstance(app: app, info: info) else { return }
         guard instance.launch() else { return }
         defer { instance.quit() }
-        waitFor("empty-state message", 10) { instance.has("No photos yet") }
+        waitFor("empty-state message", 10) { instance.has("Choose a folder to watch for new photos.") }
         if let displayName = info["CFBundleDisplayName"] as? String ?? info["CFBundleName"] as? String {
             expect(instance.has("About \(displayName)"), "About menu does not use the app display name")
             expect(instance.has("Quit \(displayName)"), "Quit menu does not use the app display name")
@@ -580,10 +636,12 @@ func appCases(app: URL?, info: [String: Any]?) {
         guard instance.launch() else { return }
         defer { instance.quit() }
         waitFor("feedback photos restored", 12) { instance.has("photo-8-blue.jpg") && instance.has("photo-7-green.jpg") }
-        expect(instance.pressButton(containing: "Previous 4"), "previous grid button missing")
-        waitFor("earlier TV page") { instance.has("TV: Earlier photos") }
+        expect(!instance.has("Camera: Cooperative"), "Cooperative camera pill visible in actual app")
+        expect(!instance.has("Clear Selection"), "selection bar visible with 0 selected in actual app")
+        expect(instance.pressButton(containing: "Older 4"), "older grid button missing")
+        waitFor("earlier TV page") { instance.has("Guest TV: Earlier") }
         expect(instance.pressButton(containing: "Latest"), "latest grid button missing")
-        waitFor("live TV page") { instance.has("TV: Latest photos") }
+        waitFor("live TV page") { instance.has("Guest TV: Latest") }
         expect(instance.pressButton(containing: "Preview photo-8-blue.jpg"), "thumbnail preview button missing")
         waitFor("laptop full-screen preview") { instance.windows().contains { $0.title == "Photo Preview" } }
         let primary = NSScreen.screens[0].frame
@@ -597,6 +655,8 @@ func appCases(app: URL?, info: [String: Any]?) {
                 var strings: [String] = []
                 axStrings(guest, into: &strings)
                 expect(strings.contains("Photo preview"), "guest did not switch to shared preview")
+                expect(!strings.contains("Close preview") && !strings.contains("Older photo") && !strings.contains("Newer photo"),
+                       "guest TV exposed preview hover controls")
             } else { failures.append("guest window missing during preview") }
         }
         NSRunningApplication(processIdentifier: instance.process!.processIdentifier)?.activate(options: [])
@@ -614,9 +674,9 @@ func appCases(app: URL?, info: [String: Any]?) {
         waitFor("laptop preview closes") { !instance.windows().contains { $0.title == "Photo Preview" } }
         expect(instance.pressButton(containing: "Select photo-8-blue.jpg"), "first selection button missing")
         expect(instance.pressButton(containing: "Select photo-7-green.jpg"), "second selection button missing")
-        waitFor("two selected in actual app") { instance.has("2 selected") }
-        expect(instance.pressButton(containing: "Digital Selected"), "batch draft button missing")
-        waitFor("captured batch sheet") { instance.has("2 photos selected") && instance.has("Send without number") }
+        waitFor("two selected in actual app") { instance.has("Open Draft (2)") }
+        expect(instance.pressButton(containing: "Open Draft (2)"), "batch draft button missing")
+        waitFor("captured batch sheet") { instance.has("2 photos selected") && instance.has("Open Without Number") }
         expect(instance.has("Recent recipients"), "recent recipient picker missing")
         expect(instance.pressButton(containing: "Recent recipients"), "recent picker could not open")
         waitFor("saved recent number offered") { instance.has(recentNumber) }
@@ -626,7 +686,7 @@ func appCases(app: URL?, info: [String: Any]?) {
         expect(instance.pressButton(containing: "Clear Recent Numbers"), "clear recipient cache control missing")
         waitFor("recent cache cleared from sheet") { !instance.has("Recent recipients") }
         expect(instance.pressButton(containing: "Cancel"), "batch cancel missing")
-        waitFor("batch cancelled without output") { !instance.has("Send without number") }
+        waitFor("batch cancelled without output") { !instance.has("Open Without Number") }
         expect(instance.process?.isRunning == true, "app exited during feedback flows")
     }
 
