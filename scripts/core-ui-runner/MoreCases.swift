@@ -405,6 +405,14 @@ func moreCases() {
                    "narrow row action buttons overlap: \(a.frame), \(b.frame), \(c.frame)")
             expect(a.frame.height >= 28 && b.frame.height >= 28 && c.frame.height >= 28,
                    "narrow row action buttons below minimum hit target height")
+            let windowAXFrame = CGRect(
+                x: window.frame.minX,
+                y: NSScreen.screens[0].frame.height - window.frame.maxY,
+                width: window.frame.width,
+                height: window.frame.height
+            )
+            expect([a, b, c].allSatisfy { $0.frame.minX >= windowAXFrame.minX - 1 && $0.frame.maxX <= windowAXFrame.maxX + 1 },
+                   "narrow row action buttons extend outside 480 pt window \(windowAXFrame): \([a.frame, b.frame, c.frame])")
         }
         if let selectNode = nodes(window, "Select photo-3-blue.jpg", role: kAXButtonRole).first,
            let badgeNode = nodes(window, "1").first(where: { $0.role == "AXStaticText" && $0.label == "1" }) {
@@ -677,14 +685,14 @@ func appCases(app: URL?, info: [String: Any]?) {
         waitFor("two selected in actual app") { instance.has("Open Draft (2)") }
         expect(instance.pressButton(containing: "Open Draft (2)"), "batch draft button missing")
         waitFor("captured batch sheet") { instance.has("2 photos selected") && instance.has("Open Without Number") }
-        expect(instance.has("Recent recipients"), "recent recipient picker missing")
-        expect(instance.pressButton(containing: "Recent recipients"), "recent picker could not open")
+        expect(instance.has("Recent Recipients"), "recent recipient picker missing")
+        expect(instance.pressButton(containing: "Recent Recipients"), "recent picker could not open")
         waitFor("saved recent number offered") { instance.has(recentNumber) }
         expect(instance.pressButton(containing: recentNumber), "recent number could not be selected")
         waitFor("recent number fills recipient field") { instance.has(recentNumber) }
-        expect(instance.pressButton(containing: "Recent recipients"), "recent picker could not reopen")
+        expect(instance.pressButton(containing: "Recent Recipients"), "recent picker could not reopen")
         expect(instance.pressButton(containing: "Clear Recent Numbers"), "clear recipient cache control missing")
-        waitFor("recent cache cleared from sheet") { !instance.has("Recent recipients") }
+        waitFor("recent cache cleared from sheet") { !instance.has("Recent Recipients") }
         expect(instance.pressButton(containing: "Cancel"), "batch cancel missing")
         waitFor("batch cancelled without output") { !instance.has("Open Without Number") }
         expect(instance.process?.isRunning == true, "app exited during feedback flows")

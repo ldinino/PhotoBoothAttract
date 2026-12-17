@@ -63,7 +63,6 @@ struct AssistantView: View {
     }
 
     private var cameraStatusColor: Color {
-        if sonyCameraManager.mode == .cooperative { return .blue }
         switch sonyCameraManager.connectionStatus {
         case .connected:
             return .green
@@ -75,7 +74,6 @@ struct AssistantView: View {
     }
 
     private var cameraStatusText: String {
-        if sonyCameraManager.mode == .cooperative { return "Camera: Cooperative" }
         switch sonyCameraManager.connectionStatus {
         case .connected(let model):
             return "Camera (Native): \(model)"
@@ -87,9 +85,6 @@ struct AssistantView: View {
     }
 
     private var cameraStatusHelp: String {
-        if sonyCameraManager.mode == .cooperative {
-            return "Cooperative mode: Imaging Edge Desktop or another tethering app controls the camera. PhotoBooth Assistant only watches the selected folder."
-        }
         switch sonyCameraManager.connectionStatus {
         case .connected(let model):
             return "USB camera connected (\(model))"
@@ -105,6 +100,22 @@ struct AssistantView: View {
             return "Waiting for new photos in \(folderName)."
         }
         return "Choose a folder to watch for new photos."
+    }
+
+    @ViewBuilder
+    private var watchedFolderLabel: some View {
+        if let url = photoManager.watchedFolderURL {
+            Label("Watching: \(url.lastPathComponent)", systemImage: "folder")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        } else {
+            Text("No folder selected")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
     }
 
     @ViewBuilder
@@ -139,34 +150,36 @@ struct AssistantView: View {
             VStack(spacing: 0) {
                 // MARK: - Toolbar / Header
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        if let url = photoManager.watchedFolderURL {
-                            Label("Watching: \(url.lastPathComponent)", systemImage: "folder")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
-                        } else {
-                            Text("No folder selected")
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-
-                        Spacer(minLength: 8)
-
+                    if geo.size.width < 580 {
+                        watchedFolderLabel
                         HStack(spacing: 6) {
                             selectFolderButton
                             refreshButton
+                            Spacer(minLength: 8)
+                            Divider()
+                                .frame(height: 18)
+                                .padding(.horizontal, 4)
+                            deleteAllButton
                         }
-                        .fixedSize()
+                    } else {
+                        HStack(spacing: 8) {
+                            watchedFolderLabel
 
-                        Divider()
-                            .frame(height: 18)
-                            .padding(.horizontal, 4)
+                            Spacer(minLength: 8)
 
-                        deleteAllButton
+                            HStack(spacing: 6) {
+                                selectFolderButton
+                                refreshButton
+                            }
                             .fixedSize()
+
+                            Divider()
+                                .frame(height: 18)
+                                .padding(.horizontal, 4)
+
+                            deleteAllButton
+                                .fixedSize()
+                        }
                     }
 
                     if sonyCameraManager.mode == .native {
@@ -391,7 +404,7 @@ struct AssistantPhotoRow: View {
     var onFailure: (PhotoSourceError) -> Void
     @State private var isPrinting = false
 
-    private var isNarrow: Bool { rowWidth < 620 }
+    private var isNarrow: Bool { rowWidth < 760 }
 
     private var thumbWidth: CGFloat {
         isNarrow ? 96 : 132
@@ -567,7 +580,7 @@ struct PhoneNumberSheet: View {
                 .onSubmit { send() }
 
             if !recentRecipients.numbers.isEmpty {
-                Menu("Recent recipients") {
+                Menu("Recent Recipients") {
                     ForEach(recentRecipients.numbers, id: \.self) { number in
                         Button(number) { phoneNumber = number }
                     }
