@@ -65,7 +65,7 @@ struct GuestView: View {
                 Color.black.ignoresSafeArea()
 
                 if topFour.isEmpty {
-                    Text("Waiting for photos...")
+                    Text("Waiting for photos…")
                         .font(.system(size: 40, weight: .bold))
                         .foregroundColor(.gray)
                 } else {
@@ -76,7 +76,7 @@ struct GuestView: View {
                                       y: cellHeight * (CGFloat(index / 2) + 0.5))
                     }
                     if photoManager.presentation.previewPhoto != nil {
-                        PhotoPreviewView()
+                        PhotoPreviewView(isGuestDisplay: true)
                     }
                 }
             }

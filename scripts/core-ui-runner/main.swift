@@ -564,10 +564,10 @@ func nativeCases() {
         expect(defaults.data(forKey: bookmarkKey) == nil, "runner preferences domain was not clean")
         let empty = Host(folder: nil)
         let window = empty.showAssistant()
-        expect(hasText(window, "No photos yet"), "empty assistant message missing")
+        expect(hasText(window, "Choose a folder to watch for new photos."), "empty assistant message missing")
         expect(nodes(window, "Restart file watcher", role: "AXButton").first?.enabled != true && empty.manager.watchedFolderURL == nil, "refresh enabled with no folder")
         let guest = empty.showGuest(width: 800, height: 600)
-        expect(hasText(guest, "Waiting for photos"), "guest waiting message missing")
+        expect(hasText(guest, "Waiting for photos…"), "guest waiting message missing")
         empty.close()
 
         let folder = makeFolder("restore")
@@ -636,11 +636,11 @@ func nativeCases() {
 
         stub.reset()
         press(window, "Digital Only", index: 1)
-        waitFor("digital sheet opens", 4) { window.attachedSheet != nil && hasText(window, "Send without number") }
+        waitFor("digital sheet opens", 4) { window.attachedSheet != nil && hasText(window, "Open Without Number") }
         writeNumbered(4, in: folder)
         writeNumbered(5, in: folder)
         waitFor("two arrivals while the sheet is open", 8) { host.manager.photos.count == 5 }
-        press(window, "Send without number", sheetsOnly: true)
+        press(window, "Open Without Number", sheetsOnly: true)
         waitFor("digital reaches the share sink", 4) { stub.shares.count == 1 }
         expect(stub.shares.first?.name == "photo-2-green.jpg" && stub.prints.isEmpty && stub.shares.first?.recipient == nil, "Digital only target: \(stub.shares.map { $0.name })")
         expect(stub.shares.first.map { SHA256.hash(data: $0.data).map { String(format: "%02x", $0) }.joined() } == originals[1], "shared bytes differ from the selected photo")
@@ -648,8 +648,8 @@ func nativeCases() {
 
         stub.reset()
         press(window, "Print & Digital", index: 0)
-        waitFor("print & digital sheet", 4) { window.attachedSheet != nil && hasText(window, "Send without number") }
-        press(window, "Send without number", sheetsOnly: true)
+        waitFor("print & digital sheet", 4) { window.attachedSheet != nil && hasText(window, "Open Without Number") }
+        press(window, "Open Without Number", sheetsOnly: true)
         waitFor("print then share", 4) { stub.order == ["print", "share"] }
         waitFor("sheet dismissed", 4) { window.attachedSheet == nil }
         expect(stub.prints.first?.name == "photo-5-purple.jpg", "Print & Digital used \(stub.prints.first?.name ?? "nothing")")
@@ -661,7 +661,7 @@ func nativeCases() {
         writeNumbered(1, in: folder, color: 3)
         stamp(target, epoch.addingTimeInterval(10))
         press(window, "Print Only", index: host.manager.photos.firstIndex { $0.url == target } ?? 4)
-        waitFor("stale source blocks the action and explains", 6) { hasText(window, "replaced after you selected") }
+        waitFor("stale source blocks the action and explains", 6) { hasText(window, "Photo Changed") && hasText(window, "changed after you selected") }
         expect(stub.prints.isEmpty && stub.shares.isEmpty, "stale source still reached a sink (prints \(stub.prints.map { $0.name }), shares \(stub.shares.count))")
         expect(before != nil, "no digest recorded for the selected photo")
         press(window, "OK", sheetsOnly: true)
@@ -682,19 +682,19 @@ func nativeCases() {
         stub.reset()
 
         press(window, "Print & Digital", index: 0)
-        waitFor("sheet", 4) { window.attachedSheet != nil && hasText(window, "Send without number") }
+        waitFor("sheet", 4) { window.attachedSheet != nil && hasText(window, "Open Without Number") }
         stub.printResults = [false]
-        press(window, "Send without number", sheetsOnly: true)
+        press(window, "Open Without Number", sheetsOnly: true)
         waitFor("failure message kept in the sheet", 4) { hasText(window, "could not be queued") }
         expect(window.attachedSheet != nil && stub.shares.isEmpty, "failure dismissed the sheet or shared anyway")
-        press(window, "Send without number", sheetsOnly: true)
+        press(window, "Open Without Number", sheetsOnly: true)
         waitFor("retry succeeds", 4) { stub.shares.count == 1 && window.attachedSheet == nil }
         expect(stub.prints.count == 2, "retry printed \(stub.prints.count) times")
 
         stub.reset(); stub.printResults = [false]
         press(window, "Print & Digital", index: 0)
-        waitFor("sheet again", 4) { window.attachedSheet != nil && hasText(window, "Send without number") }
-        press(window, "Send without number", sheetsOnly: true)
+        waitFor("sheet again", 4) { window.attachedSheet != nil && hasText(window, "Open Without Number") }
+        press(window, "Open Without Number", sheetsOnly: true)
         waitFor("failure shown", 4) { hasText(window, "could not be queued") }
         press(window, "Cancel", sheetsOnly: true)
         waitFor("cancel dismisses after failure", 4) { window.attachedSheet == nil }
@@ -702,11 +702,11 @@ func nativeCases() {
 
         stub.reset(); stub.shareResults = [.messageFailed, nil]
         press(window, "Print & Digital", index: 0)
-        waitFor("sheet before draft failure", 4) { window.attachedSheet != nil && hasText(window, "Send without number") }
-        press(window, "Send without number", sheetsOnly: true)
+        waitFor("sheet before draft failure", 4) { window.attachedSheet != nil && hasText(window, "Open Without Number") }
+        press(window, "Open Without Number", sheetsOnly: true)
         waitFor("queued print and failed draft explained", 4) { hasText(window, "Retry opens only the digital draft") }
         expect(stub.prints.count == 1, "draft failure did not follow a single queued print")
-        press(window, "Send without number", sheetsOnly: true)
+        press(window, "Open Without Number", sheetsOnly: true)
         waitFor("digital-only retry closes the sheet", 4) { window.attachedSheet == nil }
         expect(stub.prints.count == 1 && stub.order == ["print", "share", "share"], "draft retry queued a duplicate print")
 
@@ -732,7 +732,7 @@ func nativeCases() {
             _ = accessibilityRequest(AXRequest(operation: .press, object: rowB))
             spin(0.5)
         }
-        press(window, "Send without number", sheetsOnly: true)
+        press(window, "Open Without Number", sheetsOnly: true)
         waitFor("A's completion arrives", 6) { stub.shares.count == 1 }
         spin(0.5)
         expect(stub.shares.first?.name == "photo-3-blue.jpg", "A shared \(stub.shares.first?.name ?? "nothing")")
@@ -753,7 +753,7 @@ func nativeCases() {
         let window = host.showAssistant()
         waitFor("4 rows", 6) { host.manager.photos.count == 4 && hasText(window, "photo-1-red.jpg") }
 
-        press(window, "Clear Photo Queue")
+        press(window, "Delete All Photos…")
         waitFor("confirmation", 4) { hasText(window, "Delete All") }
         press(window, "Cancel", sheetsOnly: true)
         waitFor("confirmation dismissed", 4) { window.attachedSheet == nil }
@@ -761,25 +761,25 @@ func nativeCases() {
 
         let locked = ["photo-1-red.jpg", "photo-2-green.jpg"].map { folder.appendingPathComponent($0) }
         locked.forEach { try! FileManager.default.setAttributes([.immutable: true], ofItemAtPath: $0.path) }
-        press(window, "Clear Photo Queue")
+        press(window, "Delete All Photos…")
         waitFor("confirmation", 4) { hasText(window, "Delete All") }
         press(window, "Delete All", sheetsOnly: true)
-        waitFor("partial result visible", 8) { hasText(window, "partly cleared") }
-        expect(hasText(window, "Deleted 2, but 2 photo"), "partial message does not state 2 deleted / 2 remaining")
+        waitFor("partial result visible", 8) { hasText(window, "Some Photos Could Not Be Deleted") }
+        expect(hasText(window, "Deleted 2 photos, but 2 could not be deleted and remain in"), "partial message does not state 2 deleted / 2 remaining")
         press(window, "OK", sheetsOnly: true)
         waitFor("survivors keep their rows", 6) { Set(names(host.manager)) == ["photo-1-red.jpg", "photo-2-green.jpg"] && !host.manager.isClearing }
         expect(locked.allSatisfy { FileManager.default.fileExists(atPath: $0.path) }, "locked survivors vanished from disk")
         expect(!FileManager.default.fileExists(atPath: folder.path + "/photo-3-blue.jpg"), "unlocked file was not deleted")
         locked.forEach { try! FileManager.default.setAttributes([.immutable: false], ofItemAtPath: $0.path) }
 
-        press(window, "Clear Photo Queue")
+        press(window, "Delete All Photos…")
         waitFor("confirmation", 4) { hasText(window, "Delete All") }
         press(window, "Delete All", sheetsOnly: true)
-        waitFor("full clear result", 8) { hasText(window, "Folder cleared") }
+        waitFor("full clear result", 8) { hasText(window, "Photos Deleted") }
         press(window, "OK", sheetsOnly: true)
         waitFor("list empty", 6) { host.manager.photos.isEmpty }
 
-        press(window, "Clear Photo Queue")
+        press(window, "Delete All Photos…")
         waitFor("confirmation", 4) { hasText(window, "Delete All") }
         press(window, "Delete All", sheetsOnly: true)
         waitFor("empty clear result", 6) { hasText(window, "Deleted 0 photos") }
@@ -898,7 +898,7 @@ if let appPath {
     if appInfo == nil { say("ABORT: \(appPath) is not an app bundle (no Contents/Info.plist)."); cleanup(); exit(3) }
 }
 
-let knownCases = selfTest ? (1...4).map { "S\($0)" } : (1...14).map { String(format: "N%02d", $0) } + (1...5).map { "A0\($0)" }
+let knownCases = selfTest ? (1...4).map { "S\($0)" } : (1...15).map { String(format: "N%02d", $0) } + (1...5).map { "A0\($0)" }
 if let only = option("--only") {
     let tokens = only.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
     let bad = tokens.filter { !knownCases.contains($0) }

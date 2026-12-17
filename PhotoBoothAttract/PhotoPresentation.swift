@@ -74,99 +74,117 @@ struct PhotoPresentation {
 
 struct PhotoPreviewView: View {
     @EnvironmentObject var photoManager: PhotoManager
+    var isGuestDisplay = false
     @State private var hovering = false
     @FocusState private var focused: Bool
 
     var body: some View {
         GeometryReader { geometry in
-            ZStack {
-                Color.black
-                Button(action: photoManager.dismissPreview) {
-                    Group {
-                        if let error = photoManager.previewError {
-                            Text(error)
-                                .foregroundStyle(.white)
-                                .multilineTextAlignment(.center)
-                                .padding(60)
-                        } else if let image = photoManager.previewImage {
-                            Image(nsImage: image)
-                                .resizable()
-                                .scaledToFit()
-                                .overlay { GuestWatermarkOverlay(size: geometry.size) }
-                        } else {
-                            ProgressView("Loading preview…")
-                                .tint(.white)
-                                .foregroundStyle(.white)
-                        }
+            if isGuestDisplay {
+                ZStack {
+                    Color.black
+                    if photoManager.previewError == nil, let image = photoManager.previewImage {
+                        Image(nsImage: image)
+                            .resizable()
+                            .scaledToFit()
+                            .overlay { GuestWatermarkOverlay(size: geometry.size) }
+                            .frame(width: geometry.size.width, height: geometry.size.height)
                     }
-                    .frame(width: geometry.size.width, height: geometry.size.height)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .frame(width: geometry.size.width, height: geometry.size.height)
+                .allowsHitTesting(false)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Photo preview")
+            } else {
+                ZStack {
+                    Color.black
+                    Button(action: photoManager.dismissPreview) {
+                        Group {
+                            if let error = photoManager.previewError {
+                                Text(error)
+                                    .foregroundStyle(.white)
+                                    .multilineTextAlignment(.center)
+                                    .padding(60)
+                            } else if let image = photoManager.previewImage {
+                                Image(nsImage: image)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .overlay { GuestWatermarkOverlay(size: geometry.size) }
+                            } else {
+                                ProgressView("Loading preview…")
+                                    .tint(.white)
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Photo preview")
 
-                VStack {
-                    HStack {
+                    VStack {
+                        HStack {
+                            Spacer()
+                            Button(action: photoManager.dismissPreview) {
+                                Image(systemName: "xmark")
+                                    .font(.title2)
+                                    .padding(12)
+                            }
+                            .help("Close preview (Escape)")
+                            .accessibilityLabel("Close preview")
+                        }
                         Spacer()
-                        Button(action: photoManager.dismissPreview) {
-                            Image(systemName: "xmark")
-                                .font(.title2)
-                                .padding(12)
+                        HStack {
+                            Button { photoManager.movePreview(by: -1) } label: {
+                                Image(systemName: "chevron.left")
+                                    .font(.largeTitle)
+                                    .padding(12)
+                            }
+                            .disabled(photoManager.presentation.previewIndex == 0)
+                            .help("Newer photo (Left Arrow)")
+                            .accessibilityLabel("Newer photo")
+                            Spacer()
+                            Button { photoManager.movePreview(by: 1) } label: {
+                                Image(systemName: "chevron.right")
+                                    .font(.largeTitle)
+                                    .padding(12)
+                            }
+                            .disabled(photoManager.presentation.previewIndex + 1 >= photoManager.presentation.previewPhotos.count)
+                            .help("Older photo (Right Arrow)")
+                            .accessibilityLabel("Older photo")
                         }
-                        .help("Close preview (Escape)")
-                        .accessibilityLabel("Close preview")
-                    }
-                    Spacer()
-                    HStack {
-                        Button { photoManager.movePreview(by: -1) } label: {
-                            Image(systemName: "chevron.left")
-                                .font(.largeTitle)
-                                .padding(12)
-                        }
-                        .disabled(photoManager.presentation.previewIndex == 0)
-                        .help("Newer photo (Left Arrow)")
-                        .accessibilityLabel("Newer photo")
                         Spacer()
-                        Button { photoManager.movePreview(by: 1) } label: {
-                            Image(systemName: "chevron.right")
-                                .font(.largeTitle)
-                                .padding(12)
-                        }
-                        .disabled(photoManager.presentation.previewIndex + 1 >= photoManager.presentation.previewPhotos.count)
-                        .help("Older photo (Right Arrow)")
-                        .accessibilityLabel("Older photo")
                     }
-                    Spacer()
+                    .padding(24)
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(.white)
+                    .opacity(hovering ? 1 : 0)
+                    .allowsHitTesting(hovering)
                 }
-                .padding(24)
-                .buttonStyle(.borderless)
-                .foregroundStyle(.white)
-                .opacity(hovering ? 1 : 0)
-                .allowsHitTesting(hovering)
-            }
-            .contentShape(Rectangle())
-            .onContinuousHover { phase in
-                switch phase {
-                case .active: hovering = true
-                case .ended: hovering = false
+                .contentShape(Rectangle())
+                .onContinuousHover { phase in
+                    switch phase {
+                    case .active: hovering = true
+                    case .ended: hovering = false
+                    }
                 }
+                .focusable()
+                .focusEffectDisabled()
+                .focused($focused)
+                .onKeyPress(.leftArrow) {
+                    photoManager.movePreview(by: -1)
+                    return .handled
+                }
+                .onKeyPress(.rightArrow) {
+                    photoManager.movePreview(by: 1)
+                    return .handled
+                }
+                .onKeyPress(.escape) {
+                    photoManager.dismissPreview()
+                    return .handled
+                }
+                .onAppear { focused = true }
             }
-            .focusable()
-            .focusEffectDisabled()
-            .focused($focused)
-            .onKeyPress(.leftArrow) {
-                photoManager.movePreview(by: -1)
-                return .handled
-            }
-            .onKeyPress(.rightArrow) {
-                photoManager.movePreview(by: 1)
-                return .handled
-            }
-            .onKeyPress(.escape) {
-                photoManager.dismissPreview()
-                return .handled
-            }
-            .onAppear { focused = true }
         }
         .ignoresSafeArea()
     }

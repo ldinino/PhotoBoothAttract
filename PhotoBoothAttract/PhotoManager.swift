@@ -144,7 +144,7 @@ class PhotoManager: ObservableObject {
                     self.previewImage = NSImage(cgImage: image, size: .zero)
                 case .failure(let error):
                     let message = error == .changed
-                        ? "This photo was replaced. Close the preview and select it again."
+                        ? "This photo changed. Close the preview and select it again."
                         : "This photo is no longer available. Close the preview and select another photo."
                     self.previewError = message
                     ErrorLog.shared.log("Preview: \(message)")
@@ -162,7 +162,7 @@ class PhotoManager: ObservableObject {
     
     func selectFolder() {
         let panel = NSOpenPanel()
-        panel.message = "Select the folder where Sony Image Desktop saves photos."
+        panel.message = "Choose the folder where Imaging Edge Desktop saves photos."
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
