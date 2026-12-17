@@ -6,10 +6,13 @@ A macOS app for event photo-booth workflows: show the latest photos on a guest-f
 
 - **Dual-display setup** — Guest TV view (2×2 grid) on the secondary display; Assistant view (scrollable photo stream) on the primary display
 - **Hot-folder watching** — Monitors a folder (e.g. Sony Image Desktop output) for new images with FSEvents; no SD cards needed
-- **Numbered grid** — Guest sees the 4 most recent photos labeled 1–4 (1 = newest). Assistant sees the same numbers on the first four rows
+- **Numbered grid** — Guest sees the latest four photos labeled 1–4 by default. Browse earlier groups of four; assistant badges always match the displayed group
+- **Shared preview** — Click any thumbnail to show that photo full screen on the laptop and guest display, with keyboard and hover navigation
 - **Print** — Silent 4×6 photo printing to a configurable printer (default: Canon Selphy CP1500)
 - **Send via iMessage** — Compose a message with the image and optional phone number; works with iCloud Messages and SMS/RCS forwarding
 - **Print + Digital or Digital only** — Per-photo actions: Print & Send, Print only, or Digital only (iMessage draft)
+- **Multi-photo digital drafts** — Select several photos and open one editable Messages draft with all of them
+- **Recent recipients** — Reuse up to 20 locally stored phone numbers; clear the history from Settings or the recipient sheet
 
 ## Requirements
 
@@ -41,20 +44,25 @@ The script checks credentials before replacing build outputs, builds for Apple S
 ## Usage
 
 1. **Select folder** — In the Assistant window, click **Select Folder** and choose the directory where your camera/tethering app writes photos (e.g. Sony Image Desktop). The choice is saved for next launch.
-2. **Guest TV** — If a second display is connected, the Guest TV window opens there full screen with a 2×2 grid. New photos appear automatically; positions 1–4 are labeled.
-3. **Assistant view** — On the primary display, photos appear in reverse chronological order. The first four rows show badges **1–4** matching the guest grid.
-4. **Actions per photo:**
+2. **Guest TV** — If a second display is connected, the Guest TV window opens there full screen with a 2×2 grid. **Previous 4** shows the preceding group, **Next 4** moves toward newer photos, and **Latest** resumes automatic arrivals. Earlier groups stay fixed as new photos arrive.
+3. **Assistant view** — Photos remain newest-first. Badges **1–4** identify the photos currently on the TV, including earlier groups.
+4. **Preview** — Click any thumbnail, including older photos, to show it full screen on both displays (or just the laptop with one display). Click the photo or press **Escape** to dismiss. Hover for **X** and arrow buttons. **Left Arrow** goes newer; **Right Arrow** goes older. New arrivals do not change the chosen photo or the preview's navigation list. Closing returns to the same grid; the watermark remains on previews.
+5. **Multiple digital copies** — Use the circle beside each thumbnail to select photos, then **Digital Selected**. One draft contains the captured selection, newest-first, without printing. If any selected file has changed or disappeared, no draft opens. **Clear Selection** resets the circles.
+6. **Actions per photo:**
    - **🖨️+✉️ Print & Digital** — Queue print, then open iMessage draft with the image (enter phone number and send).
+     If draft preparation fails after printing was queued, retry opens only the digital draft; it does not queue another print.
    - **🖨️ Print only** — Send to the configured printer only.
    - **✉️ Digital only** — Open iMessage draft with the image (no print).
-5. **Phone number sheet** — For “Print & Digital” or “Digital only,” you can enter a phone number and send, or choose **Send without number** to open a draft and type the number in Messages.
-6. **Error Log** — **Help → Error Log** (or ⌘⌥L) to view, clear, or export the app’s log to the Desktop for troubleshooting.
+7. **Phone number sheet** — Enter a phone number, choose **Recent recipients**, or use **Send without number** and address the draft in Messages. The assistant still controls sending. Recents are recorded only when Messages reports completed sharing, not when selecting a number or preparing attachments; this is not proof of delivery. The newest 20 distinct numbers persist only on this Mac. **Clear Recent Numbers** removes this cache, not Messages conversations.
+8. **Error Log** — **Help → Error Log** (or ⌘⌥L) to view, clear, or export the app’s log to the Desktop for troubleshooting.
 
 ## Settings
 
 **PhotoBooth Assistant → Settings…**
 
 - **Printer** — Pick the 4×6 photo printer from the list (or type the exact name). Default is Canon Selphy CP1500. Save to apply.
+- **Messages** — Customize draft text and GPS removal. **Clear Recent Numbers** immediately removes the local recipient cache.
+- **Camera** — Cooperative hot-folder mode remains the production workflow. Native-camera development is paused; no new capture or transfer backend is included.
 
 ## Project layout
 
@@ -64,6 +72,7 @@ The script checks credentials before replacing build outputs, builds for Apple S
 | `AppDelegate.swift` | Window lifecycle; Assistant + Guest windows on correct screens |
 | `PhotoManager.swift` | FSEvents watcher, folder selection, photo array |
 | `PhotoModel.swift` | Single photo (URL, timestamp, thumbnail) |
+| `PhotoPresentation.swift` | Stable grid pages, preview selection and shared preview controls |
 | `GuestView.swift` | 2×2 guest grid (secondary display) |
 | `AssistantView.swift` | Assistant list, row actions, phone-number sheet |
 | `PrintManager.swift` | Silent 4×6 print to configured printer |

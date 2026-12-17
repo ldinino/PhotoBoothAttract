@@ -17,6 +17,8 @@ struct SettingsView: View {
     @State private var cameraMode = CameraMode.resolve()
     @State private var savedCameraMode = CameraMode.resolve()
     @State private var showingCameraHelp = false
+    @ObservedObject private var recentRecipients = MessageManager.shared.recentRecipients
+    @State private var showingClearRecents = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -94,6 +96,13 @@ struct SettingsView: View {
                     Text("Other photo details, such as photographer and copyright, are kept. If GPS cannot be removed, the photo is not attached.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    Button("Clear Recent Numbers (\(recentRecipients.numbers.count))", role: .destructive) {
+                        showingClearRecents = true
+                    }
+                    .disabled(recentRecipients.numbers.isEmpty)
+                    Text("Up to 20 recipients are stored only on this Mac after Messages reports completed sharing. This does not confirm delivery.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
             .formStyle(.grouped)
@@ -126,6 +135,11 @@ struct SettingsView: View {
             .padding(.vertical, 12)
         }
         .frame(width: 480, height: 540)
+        .confirmationDialog("Clear recent phone numbers?", isPresented: $showingClearRecents) {
+            Button("Clear Recent Numbers", role: .destructive) { recentRecipients.clear() }
+        } message: {
+            Text("Remove the local recipient history. Photos and Messages conversations are unchanged.")
+        }
         .onAppear {
             availablePrinters = PrintManager.shared.availablePrinters()
             watermarkText = UserDefaults.standard.string(forKey: GuestGridConfig.watermarkKey) ?? ""

@@ -1,6 +1,17 @@
 # Roadmap
 
-## Next: Camera Backend Validation
+## Current: Guest Browsing and Digital Workflow
+
+The maintainer's 2026-12-17 feedback prioritizes shared full-screen photo previews, browsing
+earlier groups of four, multi-photo digital drafts and a clearable local cache of 20 recent
+phone numbers. See [the feedback requirements](IMPLEMENTATION_SPEC.md#guest-browsing-and-digital-selection).
+Qualify these controls on the event laptop and TV, including actual Messages handoffs.
+
+## Paused: Camera Backend Validation
+
+Native-camera work is on hold by maintainer decision (2026-12-17). Keep cooperative
+hot-folder ingestion as the production workflow. The investigation below is retained,
+not scheduled for implementation.
 
 [Version 1.1.1 is released](RELEASE_NOTES.md). The maintainer approved starting SDK reassessment
 with the [remaining device checks deferred](ENGINEERING_NOTES.md#release-111-and-sequencing-decision),
@@ -14,7 +25,7 @@ not marked passed.
 3. Settle dependency/licensing, universal packaging and reconnect requirements before the smallest
    app-integration PR. Do not turn a diagnostic success into a production capture/transfer claim.
 
-## Coming: Native USB Transfer
+## Paused: Native USB Transfer
 
 Define implementation from the backend validation and punchlist. Keep physical-shutter downloads aimed at the
 selected folder and reuse the existing hot-folder ingestion pipeline. Cooperative remains the

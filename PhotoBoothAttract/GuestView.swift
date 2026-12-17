@@ -42,6 +42,16 @@ struct DiagonalWatermarkOverlay: View {
 
 // MARK: - Guest view
 
+struct GuestWatermarkOverlay: View {
+    let size: CGSize
+    @AppStorage(GuestGridConfig.watermarkKey) private var storedWatermark: String = ""
+
+    var body: some View {
+        let trimmed = storedWatermark.trimmingCharacters(in: .whitespacesAndNewlines)
+        DiagonalWatermarkOverlay(size: size, text: trimmed.isEmpty ? GuestGridConfig.defaultWatermark : trimmed)
+    }
+}
+
 struct GuestView: View {
     @EnvironmentObject var photoManager: PhotoManager
 
@@ -49,7 +59,7 @@ struct GuestView: View {
         GeometryReader { geometry in
             let cellWidth = geometry.size.width / 2
             let cellHeight = geometry.size.height / 2
-            let topFour = Array(photoManager.photos.prefix(4))
+            let topFour = photoManager.presentation.gridPhotos(in: photoManager.photos)
 
             ZStack {
                 Color.black.ignoresSafeArea()
@@ -65,6 +75,9 @@ struct GuestView: View {
                             .position(x: cellWidth * (CGFloat(index % 2) + 0.5),
                                       y: cellHeight * (CGFloat(index / 2) + 0.5))
                     }
+                    if photoManager.presentation.previewPhoto != nil {
+                        PhotoPreviewView()
+                    }
                 }
             }
         }
@@ -74,12 +87,6 @@ struct GuestView: View {
 struct GuestPhotoCell: View {
     let photo: PhotoModel
     let number: Int
-    @AppStorage(GuestGridConfig.watermarkKey) private var storedWatermark: String = ""
-
-    private var resolvedWatermark: String {
-        let trimmed = storedWatermark.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? GuestGridConfig.defaultWatermark : trimmed
-    }
 
     var body: some View {
         GeometryReader { cell in
@@ -91,7 +98,7 @@ struct GuestPhotoCell: View {
                     .scaledToFit()
                     .frame(width: cell.size.width, height: cell.size.height)
                     .overlay {
-                        DiagonalWatermarkOverlay(size: cell.size, text: resolvedWatermark)
+                        GuestWatermarkOverlay(size: cell.size)
                     }
 
                 VStack {

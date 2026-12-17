@@ -87,7 +87,18 @@ private final class StreamInfo {
 }
 
 class PhotoManager: ObservableObject {
-    @Published var photos: [PhotoModel] = []
+    @Published var photos: [PhotoModel] = [] {
+        didSet {
+            presentation.reconcile(with: photos)
+            if presentation.previewPhoto == nil {
+                previewImage = nil
+                previewError = nil
+            }
+        }
+    }
+    @Published var presentation = PhotoPresentation()
+    @Published private(set) var previewImage: NSImage?
+    @Published private(set) var previewError: String?
     @Published var watchedFolderURL: URL?
     @Published var isRefreshing = false
     @Published var isClearing = false
@@ -101,6 +112,46 @@ class PhotoManager: ObservableObject {
     
     private static let bookmarkKey = "watchedFolderBookmark"
     static let allowedExtensions: Set<String> = ["jpg", "jpeg", "png"]
+
+    func showPreview(_ photo: PhotoModel) {
+        guard presentation.showPreview(photo, in: photos) else {
+            ErrorLog.shared.log("Preview: selected photo is no longer in the queue")
+            return
+        }
+        loadPreview()
+    }
+
+    func movePreview(by offset: Int) {
+        if presentation.movePreview(by: offset) { loadPreview() }
+    }
+
+    func dismissPreview() {
+        presentation.dismissPreview()
+        previewImage = nil
+        previewError = nil
+    }
+
+    private func loadPreview() {
+        guard let photo = presentation.previewPhoto else { return }
+        previewImage = nil
+        previewError = nil
+        DispatchQueue.global(qos: .userInitiated).async {
+            let result = photo.previewCGImage()
+            DispatchQueue.main.async {
+                guard self.presentation.previewPhoto?.id == photo.id else { return }
+                switch result {
+                case .success(let image):
+                    self.previewImage = NSImage(cgImage: image, size: .zero)
+                case .failure(let error):
+                    let message = error == .changed
+                        ? "This photo was replaced. Close the preview and select it again."
+                        : "This photo is no longer available. Close the preview and select another photo."
+                    self.previewError = message
+                    ErrorLog.shared.log("Preview: \(message)")
+                }
+            }
+        }
+    }
     
     // MARK: - Configuration
     
