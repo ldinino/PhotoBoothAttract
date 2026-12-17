@@ -5,7 +5,7 @@ Priorities and sequencing live in [ROADMAP.md](ROADMAP.md), not in release histo
 
 ## Guest Workflow Feedback (2026-12-17)
 
-Implemented on `feature/guest-photo-browsing`, based on `c276a41`; not released.
+Merged in PR #19 (`6122a17`), originally based on `c276a41`; not released.
 The [feedback requirements](IMPLEMENTATION_SPEC.md#guest-browsing-and-digital-selection)
 extend the default latest-four workflow. Native-camera development is paused.
 Local untracked camera probes were preserved.
@@ -51,6 +51,13 @@ worst main-thread scan stall (0.75-second limit) and 585 MB peak memory; this is
 event-Mac performance result.
 
 ### Feedback Device Checks Still Needed
+
+**Maintainer partial check (2026-12-17):** Maintainer reported manually checking the
+feedback items on merged `main`, except multi-item/multiple digital checks which are
+deferred until after the upcoming [WRITING_GUIDE.md](WRITING_GUIDE.md) UI/copy polish pass.
+Mac model, macOS version, display arrangement, and live Messages send-callback/Intel
+details were not specified, so full device qualification remains open until the post-polish
+pass.
 
 The local machine is not the older event laptop or event TV. Real Messages handoff/sending
 was not authorized or performed; synthetic callbacks do not establish actual service behavior.
