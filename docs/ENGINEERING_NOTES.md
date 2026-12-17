@@ -3,6 +3,33 @@
 Technical evidence and acceptance checks for [BUGS.md](BUGS.md).
 Priorities and sequencing live in [ROADMAP.md](ROADMAP.md), not in release history.
 
+## UI and Writing Polish — Slice 1 (2026-12-17)
+
+Merged in PR #20 (`09aa6f1`); not released. Aligned the main Assistant workspace, photo
+rows, Messages recipient sheet, action/delete alerts, folder picker prompt, Guest TV idle
+state, and shared full-screen preview with [WRITING_GUIDE.md](WRITING_GUIDE.md), plus
+updated CORE UI runner selectors and added `N15` coverage.
+
+- **Key changes:** removed duplicate in-content window title; hid Cooperative camera status
+  chip; separated destructive `Delete All Photos…` from `Select Folder…`/Refresh; stacked
+  narrow (`< 580 pt`) header cleanly; renamed `Older 4`/`Newer 4`/`Latest` and
+  `Guest TV: Latest`/`Earlier`; made the multi-selection bar conditional (`Open Draft (N)`);
+  replaced row emoji, rainbow tints, and `.infinity` stretching with SF Symbols (`printer`,
+  `message`), restrained hierarchy, inset `1–4` badges, hairline borders, and a `760 pt`
+  row breakpoint keeping filenames readable; updated sheet/alert copy (`Print & Open
+  Messages Draft`, `Open Messages Draft`, `Open Draft`, `Open Without Number`, `Recent
+  Recipients`, specific failure titles); suppressed hover controls and assistant error prose
+  when `PhotoPreviewView` renders on `GuestView` (`isGuestDisplay: true`).
+- **Verified independently:** `check-folder-lifecycle.sh`, `check-camera-mode.sh`, Debug
+  `xcodebuild`, universal runner build (`arm64` + `x86_64`) + `check-core-ui-runner.sh`,
+  isolated runner **19 PASS, 0 FAIL, 1 SKIP** (`N01`–`N09`, `N11`–`N15`, `A01`–`A05`; `N10`
+  skipped on 3-display Mac13,2, macOS 27.2.1), all five disposable-copy `RUNNER_MUTANT`
+  negative controls (`layout`, `dismiss`, `cancel`, `gridpage`, `preview`), and visual
+  inspection of isolated screenshots at `480 pt`, `680 pt`, `780 pt`, and `1024 pt`.
+  Post-merge checks on `main` (`09aa6f1`) passed.
+- **Still open:** Slice 2 polish (`SettingsView`, menus, `ErrorLog` chrome, `UpdateManager`
+  alerts) and the deferred physical event-Mac / TV / multi-photo Messages qualification pass.
+
 ## Guest Workflow Feedback (2026-12-17)
 
 Merged in PR #19 (`6122a17`), originally based on `c276a41`; not released.
@@ -63,7 +90,7 @@ The local machine is not the older event laptop or event TV. Real Messages hando
 was not authorized or performed; synthetic callbacks do not establish actual service behavior.
 
 1. **Event laptop and TV:** use a disposable folder with at least 12 synthetic photos.
-   Browse Previous/Next/Latest, open an older preview, navigate with keys and hover arrows,
+   Browse Older 4/Newer 4/Latest, open an older preview, navigate with keys and hover arrows,
    dismiss by click/X/Escape, and add photos while browsing. Good: both screens show the same
    photo, badges match the TV group, arrivals do not shift earlier selections, and Latest
    resumes live arrivals. Bad: mismatched images/numbers, shifted selection or UI stalls.
