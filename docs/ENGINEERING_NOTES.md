@@ -3,6 +3,30 @@
 Technical evidence and acceptance checks for [BUGS.md](BUGS.md).
 Priorities and sequencing live in [ROADMAP.md](ROADMAP.md), not in release history.
 
+## Recent Recipients Handoff Fix (2026-12-18)
+
+Merged in PR #22 (`3bf1437`); not released. Implemented maintainer-approved Option A after
+live macOS 26/27 testing showed `NSSharingService(named: .composeMessage)` does not reliably
+invoke `sharingService(_:didShareItems:)`.
+
+- **Key changes:** [MessageManager.swift](../PhotoBoothAttract/MessageManager.swift) now
+  records normalized recipients in `openDraft` immediately after source verification,
+  attachment/GPS preparation, and `canPerform(withItems:)` succeed and `perform(withItems:)`
+  runs (still never on sheet Cancel, invalid number, print/prep failure, unavailable service,
+  or **Open Without Number**); removed dead `DraftRequest`/`activeRequests` tracking and its
+  obsolete runner `sed` wiring; polished `PhoneNumberSheet` in
+  [AssistantView.swift](../PhotoBoothAttract/AssistantView.swift) with a bordered
+  `Recent Recipients (N)` menu directly beneath the phone field; updated `N14` in
+  [MoreCases.swift](../scripts/core-ui-runner/MoreCases.swift) to exercise `prepareDraft`
+  through an injected `DraftService`.
+- **Verified independently:** `check-folder-lifecycle.sh`, `check-camera-mode.sh`, Debug
+  `xcodebuild`, universal `CoreUIRunner` build + CLI check, isolated runner **19 PASS, 0 FAIL,
+  1 SKIP** (`N10` skipped on 3-display Mac13,2, macOS 27.2.1), and disposable-copy
+  `RUNNER_MUTANT` negative controls (`recentlimit`, `dismiss`, `cancel`). Post-merge checks
+  on `main` (`3bf1437`) passed.
+- **Maintainer confirmation (2026-12-18):** Maintainer reported confirming the fix on their
+  end.
+
 ## UI and Writing Polish — Slice 2 (2026-12-18)
 
 Merged in PR #21 (`d960a7e`); not released. Completed the [WRITING_GUIDE.md](WRITING_GUIDE.md)
