@@ -92,7 +92,7 @@ final class UpdateManager {
         guard http.statusCode == 200, let data else {
             showError(
                 title: "Update Check Failed",
-                message: "Could not check for updates because GitHub could not be reached (status \(http.statusCode)). Check your internet connection and try again later.",
+                message: "Could not check for updates because GitHub returned an error (status \(http.statusCode)). Try again later.",
                 logDetail: "Update check failed: GitHub returned status \(http.statusCode)."
             )
             return

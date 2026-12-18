@@ -62,7 +62,7 @@ struct SettingsView: View {
                         .popover(isPresented: $showingCameraHelp) {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("**Cooperative:** Imaging Edge Desktop or another tethering app controls the camera. PhotoBooth Assistant only watches the selected folder.")
-                                Text("**Native:** Experimental Sony SDK camera mode. Quit Imaging Edge Desktop first. Capture and transfer are not production-ready.")
+                                Text("**Native:** Experimental built-in camera mode. Quit Imaging Edge Desktop first. Capture and transfer are not production-ready.")
                                 Text("Changes take effect after you relaunch PhotoBooth Assistant.")
                                     .foregroundStyle(.secondary)
                             }
@@ -79,11 +79,13 @@ struct SettingsView: View {
                 }
 
                 Section("Guest TV") {
-                    TextField("Watermark Text", text: $watermarkText, prompt: Text("SAMPLE"))
-                        .textFieldStyle(.roundedBorder)
-                    Text("Shown across photos on the Guest TV. Leave blank to use \"SAMPLE.\"")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        TextField("Watermark Text", text: $watermarkText, prompt: Text("SAMPLE"))
+                            .textFieldStyle(.roundedBorder)
+                        Text("Shown across photos on the Guest TV. Leave blank to use \"SAMPLE.\"")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Section("Messages") {
@@ -106,17 +108,21 @@ struct SettingsView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    Toggle("Remove GPS location from photos", isOn: $stripGPS)
-                    Text("Other photo details, such as photographer and copyright, are kept. If GPS cannot be removed, the photo is not attached.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Button("Clear Recent Numbers (\(recentRecipients.numbers.count))", role: .destructive) {
-                        showingClearRecents = true
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle("Remove GPS location from photos", isOn: $stripGPS)
+                        Text("Other photo details, such as photographer and copyright, are kept. If GPS cannot be removed, the photo is not attached.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    .disabled(recentRecipients.numbers.isEmpty)
-                    Text("Stores up to 20 recent numbers on this Mac.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button("Clear Recent Numbers (\(recentRecipients.numbers.count))", role: .destructive) {
+                            showingClearRecents = true
+                        }
+                        .disabled(recentRecipients.numbers.isEmpty)
+                        Text("Stores up to 20 recent numbers on this Mac.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -148,7 +154,7 @@ struct SettingsView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
         }
-        .frame(minWidth: 500, idealWidth: 520, minHeight: 540, idealHeight: 860)
+        .frame(minWidth: 500, idealWidth: 520, minHeight: 540, idealHeight: 680)
         .confirmationDialog("Clear recent phone numbers?", isPresented: $showingClearRecents) {
             Button("Clear Recent Numbers", role: .destructive) { recentRecipients.clear() }
         } message: {
