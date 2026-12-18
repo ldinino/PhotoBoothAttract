@@ -17,7 +17,6 @@ cp "$ROOT"/scripts/core-ui-runner/*.swift "$WORK/"
 # Test-only wiring, applied to the build copy: reach the attachment helper and swap the live sinks.
 sed -i '' -E 's/private func attachmentURL/func attachmentURL/' "$WORK/MessageManager.swift"
 sed -i '' 's/FileManager.default.temporaryDirectory/ownedRoot.appendingPathComponent("attachments", isDirectory: true)/' "$WORK/MessageManager.swift"
-sed -i '' -E 's/private (struct DraftRequest|var activeRequests)/\1/' "$WORK/MessageManager.swift"
 sed -i '' 's/    static let live = ActionSinks(/    nonisolated(unsafe) static var live = ActionSinks(/' "$WORK/PhotoModel.swift"
 grep -q 'static var live' "$WORK/PhotoModel.swift" || { echo "ERROR: sink wiring did not apply"; exit 1; }
 grep -q '^    func attachmentURL' "$WORK/MessageManager.swift" || { echo "ERROR: attachment wiring did not apply"; exit 1; }

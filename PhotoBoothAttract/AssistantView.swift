@@ -574,21 +574,27 @@ struct PhoneNumberSheet: View {
                     .foregroundStyle(.secondary)
             }
 
-            TextField("Phone number (e.g. +15551234567)", text: $phoneNumber)
-                .textFieldStyle(.roundedBorder)
-                .frame(maxWidth: 340)
-                .onSubmit { send() }
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("Phone number (e.g. +15551234567)", text: $phoneNumber)
+                    .textFieldStyle(.roundedBorder)
+                    .onSubmit { send() }
 
-            if !recentRecipients.numbers.isEmpty {
-                Menu("Recent Recipients") {
-                    ForEach(recentRecipients.numbers, id: \.self) { number in
-                        Button(number) { phoneNumber = number }
+                if !recentRecipients.numbers.isEmpty {
+                    Menu {
+                        ForEach(recentRecipients.numbers, id: \.self) { number in
+                            Button(number) { phoneNumber = number }
+                        }
+                        Divider()
+                        Button("Clear Recent Numbers", role: .destructive) { recentRecipients.clear() }
+                    } label: {
+                        Label("Recent Recipients (\(recentRecipients.numbers.count))", systemImage: "clock.arrow.circlepath")
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    Divider()
-                    Button("Clear Recent Numbers", role: .destructive) { recentRecipients.clear() }
+                    .menuStyle(.borderedButton)
+                    .disabled(isPending)
                 }
-                .disabled(isPending)
             }
+            .frame(maxWidth: 360)
 
             if let draftError {
                 Text(draftError)

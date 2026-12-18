@@ -42,13 +42,33 @@ final class RecentRecipients: ObservableObject {
 
 class MessageManager: NSObject, NSSharingServiceDelegate {
 
-    static let shared = MessageManager()
-    let recentRecipients = RecentRecipients()
-    private struct DraftRequest {
-        let service: NSSharingService
-        let recipient: String?
+    struct DraftService {
+        let canPerform: ([Any]) -> Bool
+        let perform: ([Any], String?) -> Void
     }
-    private var activeRequests: [ObjectIdentifier: DraftRequest] = [:]
+
+    static let shared = MessageManager()
+    let recentRecipients: RecentRecipients
+    private var makeService: (() -> DraftService?)!
+
+    init(recentRecipients: RecentRecipients = RecentRecipients(),
+         makeService: (() -> DraftService?)? = nil) {
+        self.recentRecipients = recentRecipients
+        super.init()
+        self.makeService = makeService ?? { [weak self] in self?.liveDraftService() }
+    }
+
+    private func liveDraftService() -> DraftService? {
+        guard let service = NSSharingService(named: .composeMessage) else { return nil }
+        return DraftService(
+            canPerform: { service.canPerform(withItems: $0) },
+            perform: { items, recipient in
+                if let recipient { service.recipients = [recipient] }
+                service.delegate = self
+                service.perform(withItems: items)
+            }
+        )
+    }
 
     private static let maxPixelSize = 3000
     /// Target size for MMS compatibility (1 MB); keeps one compression step and avoids carrier re-compression.
@@ -128,23 +148,23 @@ class MessageManager: NSObject, NSSharingServiceDelegate {
     private func openDraft(attachments: [URL], text: String?, recipient: String?,
                            completion: @escaping (PhotoSourceError?) -> Void) {
         let items = Self.draftItems(text: text, attachments: attachments)
-        guard let service = NSSharingService(named: .composeMessage) else {
+        guard let service = makeService() else {
             ErrorLog.shared.log("MessageManager: composeMessage service unavailable")
             attachments.forEach { removeRequestDirectory(of: $0) }
             completion(.messageFailed)
             return
         }
-        guard service.canPerform(withItems: items) else {
+        guard service.canPerform(items) else {
             ErrorLog.shared.log("MessageManager: composeMessage cannot accept these attachments")
             attachments.forEach { removeRequestDirectory(of: $0) }
             completion(.messageFailed)
             return
         }
 
-        if let recipient { service.recipients = [recipient] }
-        service.delegate = self
-        activeRequests[ObjectIdentifier(service)] = DraftRequest(service: service, recipient: recipient)
-        service.perform(withItems: items)
+        service.perform(items, recipient)
+        if let recipient {
+            recentRecipients.record(recipient)
+        }
         completion(nil)
     }
 
@@ -325,16 +345,8 @@ class MessageManager: NSObject, NSSharingServiceDelegate {
 
     // MARK: - NSSharingServiceDelegate
 
-    func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {
-        if let request = activeRequests.removeValue(forKey: ObjectIdentifier(sharingService)),
-           let recipient = request.recipient {
-            recentRecipients.record(recipient)
-        }
-    }
-
     func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error) {
         // Messages may already have read these files; leave handed-off copies for system temp cleanup.
-        activeRequests.removeValue(forKey: ObjectIdentifier(sharingService))
         ErrorLog.shared.log("MessageManager: Failed to share - \(error.localizedDescription)")
     }
 }

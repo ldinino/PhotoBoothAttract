@@ -351,22 +351,58 @@ func moreCases() {
         history.clear()
         expect(history.numbers.isEmpty && defaults.object(forKey: RecentRecipients.key) == nil && RecentRecipients(defaults: defaults).numbers.isEmpty, "clear did not remove persistent recipient cache")
 
-        let manager = MessageManager()
+        let handoffHistory = RecentRecipients(defaults: defaults)
+        var serviceAvailable = true
+        var serviceCanPerform = true
+        var handedOffRecipients: [String?] = []
+        var handedOffFiles: [URL] = []
+        defer { handedOffFiles.forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
+        let manager = MessageManager(recentRecipients: handoffHistory) {
+            guard serviceAvailable else { return nil }
+            return MessageManager.DraftService(
+                canPerform: { _ in serviceCanPerform },
+                perform: { items, recipient in
+                    handedOffRecipients.append(recipient)
+                    handedOffFiles.append(contentsOf: items.compactMap { $0 as? URL })
+                }
+            )
+        }
+        let validAttachment = MessageAttachment(data: try! Data(contentsOf: photos[0].url), name: photos[0].url.lastPathComponent)
+        func runDraft(_ attachments: [MessageAttachment], phoneNumber: String?, label: String) -> PhotoSourceError? {
+            var finished = false
+            var result: PhotoSourceError?
+            manager.prepareDraft(attachments: attachments, phoneNumber: phoneNumber) {
+                result = $0
+                finished = true
+            }
+            waitFor(label) { finished }
+            return result
+        }
+
+        expect(runDraft([validAttachment], phoneNumber: "+1 (555) 000-0001", label: "addressed handoff 1") == nil, "addressed handoff failed")
+        expect(manager.recentRecipients.numbers == [numbers[0]] && handedOffRecipients.last == numbers[0], "addressed handoff did not record normalized recipient")
+        expect(runDraft([validAttachment], phoneNumber: "+15550000002", label: "addressed handoff 2") == nil, "second addressed handoff failed")
+        expect(runDraft([validAttachment], phoneNumber: "+1 (555) 000-0001", label: "formatted repeat handoff") == nil, "repeat handoff failed")
+        expect(manager.recentRecipients.numbers == [numbers[0], numbers[1]], "handoff did not order newest-first and deduplicate")
+        expect(runDraft([validAttachment], phoneNumber: nil, label: "recipient-free handoff") == nil, "recipient-free handoff failed")
+        expect(manager.recentRecipients.numbers == [numbers[0], numbers[1]], "recipient-free handoff added a recent number")
+
+        serviceAvailable = false
+        expect(runDraft([validAttachment], phoneNumber: "+15550000003", label: "unavailable service") == .messageFailed, "unavailable service did not fail")
+        expect(manager.recentRecipients.numbers == [numbers[0], numbers[1]], "unavailable service recorded a recent number")
+        serviceAvailable = true
+
+        serviceCanPerform = false
+        expect(runDraft([validAttachment], phoneNumber: "+15550000004", label: "canPerform false") == .messageFailed, "canPerform=false did not fail")
+        expect(manager.recentRecipients.numbers == [numbers[0], numbers[1]], "canPerform=false recorded a recent number")
+        serviceCanPerform = true
+
+        let corruptAttachment = MessageAttachment(data: Data("not-an-image".utf8), name: "corrupt.jpg")
+        expect(runDraft([corruptAttachment], phoneNumber: "+15550000005", label: "corrupt attachment") == .messageFailed, "corrupt attachment did not fail")
+        expect(manager.recentRecipients.numbers == [numbers[0], numbers[1]], "failed attachment preparation recorded a recent number")
+        expect(runDraft([validAttachment], phoneNumber: "not-a-number", label: "invalid recipient") == .invalidRecipient, "invalid recipient did not fail")
+        expect(manager.recentRecipients.numbers == [numbers[0], numbers[1]], "invalid recipient recorded a recent number")
         manager.recentRecipients.clear()
-        defer { manager.recentRecipients.clear() }
-        let completed = NSSharingService(title: "Synthetic completed request", image: NSImage(), alternateImage: nil) {}
-        let cancelled = NSSharingService(title: "Synthetic cancelled request", image: NSImage(), alternateImage: nil) {}
-        manager.activeRequests[ObjectIdentifier(completed)] = MessageManager.DraftRequest(service: completed, recipient: numbers[0])
-        manager.activeRequests[ObjectIdentifier(cancelled)] = MessageManager.DraftRequest(service: cancelled, recipient: numbers[1])
-        manager.sharingService(cancelled, didFailToShareItems: [], error: NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError))
-        expect(manager.recentRecipients.numbers.isEmpty, "failed/cancelled sharing cached a recipient")
-        manager.sharingService(completed, didShareItems: [])
-        expect(manager.recentRecipients.numbers == [numbers[0]] && manager.activeRequests.isEmpty, "completion cached the wrong request or retained the service")
-        manager.sharingService(cancelled, didShareItems: [])
-        expect(manager.recentRecipients.numbers == [numbers[0]], "late callback resurrected a cancelled recipient")
-        manager.activeRequests[ObjectIdentifier(completed)] = MessageManager.DraftRequest(service: completed, recipient: nil)
-        manager.sharingService(completed, didShareItems: [])
-        expect(manager.recentRecipients.numbers == [numbers[0]], "recipient-free draft invented a recent number")
     }
 
     runCase("N15", "NATIVE", "UI polish: cooperative chrome hidden, conditional selection bar, guest preview chrome-free, non-stretching buttons") {
