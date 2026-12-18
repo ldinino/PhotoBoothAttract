@@ -23,7 +23,7 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             Form {
-                Section("Printer Configuration") {
+                Section("Printer") {
                     Picker("Printer", selection: $printerName) {
                         ForEach(availablePrinters, id: \.self) { name in
                             Text(name).tag(name)
@@ -36,7 +36,7 @@ struct SettingsView: View {
                         }
                     }
 
-                    TextField("Or type printer name manually", text: $printerName)
+                    TextField("Manual Printer Name", text: $printerName, prompt: Text("Canon Selphy CP1500"))
                         .textFieldStyle(.roundedBorder)
 
                     Button("Refresh Printers") {
@@ -46,7 +46,7 @@ struct SettingsView: View {
 
                 Section("Camera") {
                     HStack {
-                        Picker("Camera mode", selection: $cameraMode) {
+                        Picker("Camera Mode", selection: $cameraMode) {
                             ForEach(CameraMode.allCases) { mode in
                                 Text(mode.title).tag(mode)
                             }
@@ -61,48 +61,68 @@ struct SettingsView: View {
                         .accessibilityLabel("Camera mode help")
                         .popover(isPresented: $showingCameraHelp) {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("**Cooperative:** Imaging Edge Desktop or another tethering app controls the camera. PBA watches the selected folder without accessing the camera.")
-                                Text("**Native:** PBA enables its experimental Sony SDK camera path. Quit Imaging Edge Desktop first. Native capture and transfer are not production-ready.")
-                                Text("Mode changes take effect after quitting and reopening PBA.")
+                                Text("**Cooperative:** Imaging Edge Desktop or another tethering app controls the camera. PhotoBooth Assistant only watches the selected folder.")
+                                Text("**Native:** Experimental built-in camera mode. Quit Imaging Edge Desktop first. Capture and transfer are not production-ready.")
+                                Text("Changes take effect after you relaunch PhotoBooth Assistant.")
                                     .foregroundStyle(.secondary)
                             }
                             .font(.callout)
-                            .frame(width: 320)
+                            .frame(width: 340)
                             .padding(12)
                         }
                     }
                     if savedCameraMode != CameraMode.launched {
-                        Text("Restart required: PBA is running in \(CameraMode.launched.title) mode. \(savedCameraMode.title) takes effect after quitting and reopening PBA.")
+                        Text("Relaunch required: PhotoBooth Assistant is running in \(CameraMode.launched.title) mode. \(savedCameraMode.title) mode takes effect after you relaunch PhotoBooth Assistant.")
                             .font(.caption)
                             .foregroundStyle(.orange)
                     }
                 }
 
-                Section("Guest grid") {
-                    TextField("Watermark text", text: $watermarkText, prompt: Text("SAMPLE"))
-                        .textFieldStyle(.roundedBorder)
-                    Text("Shown diagonally on the guest TV to discourage photo copying. Leave empty for default.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                Section("Guest TV") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        TextField("Watermark Text", text: $watermarkText, prompt: Text("SAMPLE"))
+                            .textFieldStyle(.roundedBorder)
+                        Text("Shown across photos on the Guest TV. Leave blank to use \"SAMPLE.\"")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 Section("Messages") {
-                    TextEditor(text: $messageText)
-                        .frame(height: 60)
-                    Text("Text added to each Messages draft with the photo. Leave blank to send the photo only.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Toggle("Remove GPS location from photos", isOn: $stripGPS)
-                    Text("Other photo details, such as photographer and copyright, are kept. If GPS cannot be removed, the photo is not attached.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Button("Clear Recent Numbers (\(recentRecipients.numbers.count))", role: .destructive) {
-                        showingClearRecents = true
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Default Draft Text")
+                        TextEditor(text: $messageText)
+                            .font(.body)
+                            .frame(minHeight: 56, maxHeight: 72)
+                            .padding(4)
+                            .scrollContentBackground(.hidden)
+                            .background(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(Color(nsColor: .textBackgroundColor))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 6)
+                                    .stroke(Color(nsColor: .separatorColor), lineWidth: 1)
+                            )
+                        Text("Leave blank to attach only the photo.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
-                    .disabled(recentRecipients.numbers.isEmpty)
-                    Text("Up to 20 recipients are stored only on this Mac after Messages reports completed sharing. This does not confirm delivery.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle("Remove GPS location from photos", isOn: $stripGPS)
+                        Text("Other photo details, such as photographer and copyright, are kept. If GPS cannot be removed, the photo is not attached.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Button("Clear Recent Numbers (\(recentRecipients.numbers.count))", role: .destructive) {
+                            showingClearRecents = true
+                        }
+                        .disabled(recentRecipients.numbers.isEmpty)
+                        Text("Stores up to 20 recent numbers on this Mac.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -134,7 +154,7 @@ struct SettingsView: View {
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
         }
-        .frame(width: 480, height: 540)
+        .frame(minWidth: 500, idealWidth: 520, minHeight: 540, idealHeight: 680)
         .confirmationDialog("Clear recent phone numbers?", isPresented: $showingClearRecents) {
             Button("Clear Recent Numbers", role: .destructive) { recentRecipients.clear() }
         } message: {

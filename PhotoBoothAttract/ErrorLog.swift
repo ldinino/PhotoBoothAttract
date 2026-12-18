@@ -193,21 +193,13 @@ final class ErrorLog: ObservableObject {
 struct ErrorLogView: View {
     @ObservedObject var errorLog = ErrorLog.shared
 
+    private var entryCountText: String {
+        let count = errorLog.entries.count
+        return count == 1 ? "1 entry" : "\(count) entries"
+    }
+
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("Error Log")
-                    .font(.headline)
-                Spacer()
-                Text("\(errorLog.entries.count) entries")
-                    .foregroundColor(.secondary)
-                    .font(.caption)
-            }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
-
-            Divider()
-
             if errorLog.entries.isEmpty {
                 Spacer()
                 Text("No errors recorded.")
@@ -244,7 +236,11 @@ struct ErrorLogView: View {
             HStack {
                 Button("Clear") { errorLog.clear() }
                 Spacer()
-                Button("Export") {
+                Text(entryCountText)
+                    .foregroundColor(.secondary)
+                    .font(.caption)
+                Spacer()
+                Button("Export to Desktop") {
                     errorLog.exportToDesktop { success in
                         if success {
                             errorLog.log("Exported log to Desktop")
@@ -253,8 +249,9 @@ struct ErrorLogView: View {
                 }
                 .buttonStyle(.borderedProminent)
             }
-            .padding(8)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
         }
-        .frame(width: 600, height: 400)
+        .frame(minWidth: 500, minHeight: 300)
     }
 }
