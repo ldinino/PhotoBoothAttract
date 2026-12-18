@@ -108,6 +108,13 @@ Mac model, macOS version, display arrangement, and live Messages send-callback/I
 details were not specified, so full device qualification remains open until the post-polish
 pass.
 
+**Maintainer OS comparison (2026-12-18):** Running a Debug build on a production machine
+running macOS 26 vs. the development Mac on macOS 27 confirmed that `NSSharingService(named:
+.composeMessage)` still shows the inline share-sheet compose modal on macOS 26, whereas
+macOS 27 hands attachments directly into Messages.app. This is an Apple OS change, not an
+app code change; multi-photo draft and Recent Recipients callback behavior under both OS
+versions still need explicit qualification.
+
 The local machine is not the older event laptop or event TV. Real Messages handoff/sending
 was not authorized or performed; synthetic callbacks do not establish actual service behavior.
 
