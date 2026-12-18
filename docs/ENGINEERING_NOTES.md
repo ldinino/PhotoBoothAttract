@@ -3,6 +3,28 @@
 Technical evidence and acceptance checks for [BUGS.md](BUGS.md).
 Priorities and sequencing live in [ROADMAP.md](ROADMAP.md), not in release history.
 
+## UI and Writing Polish — Slice 2 (2026-12-18)
+
+Merged in PR #21 (`d960a7e`); not released. Completed the [WRITING_GUIDE.md](WRITING_GUIDE.md)
+polish pass across Settings, Help menu, quit confirmation, Error Log window chrome, and
+`UpdateManager` alerts.
+
+- **Key changes:** renamed Settings sections (`Printer`, `Guest TV`), added explicit
+  `Manual Printer Name` and `Default Draft Text` labels with bordered `TextEditor`, paired
+  controls and captions in `VStack`s to remove extra grouped-Form dividers and sized
+  `SettingsView` to `idealHeight: 680` for 13" (`1280×800`) laptops, dropped `"PBA"` and
+  `"Sony SDK"` jargon from Settings help/relaunch copy, updated `Check for Updates…` ellipsis
+  and `Quit PhotoBooth Assistant?` alert, removed duplicate `Error Log` heading and renamed
+  `Export to Desktop`, and separated `Update Check Failed` vs. `Update Failed` alerts with
+  plain-English recovery while routing `ditto`/path/exit-code details to `ErrorLog`.
+- **Verified independently:** `check-folder-lifecycle.sh`, `CAMERA_MUTANT=gate` negative
+  control (2 expected failures) + clean `check-camera-mode.sh`, Debug `xcodebuild`,
+  universal `CoreUIRunner` build + CLI check, isolated runner **19 PASS, 0 FAIL, 1 SKIP**
+  (`N10` skipped on 3-display Mac13,2, macOS 27.2.1), and visual checks of `SettingsView` and
+  `ErrorLogView`. Post-merge checks on `main` (`d960a7e`) passed.
+- **Still open:** deferred physical event-Mac / TV / multi-photo Messages qualification pass
+  (and older pre-PR #19 hardware checks in [BUGS.md](BUGS.md)).
+
 ## UI and Writing Polish — Slice 1 (2026-12-17)
 
 Merged in PR #20 (`09aa6f1`); not released. Aligned the main Assistant workspace, photo
