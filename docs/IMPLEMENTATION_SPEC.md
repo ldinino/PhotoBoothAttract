@@ -129,9 +129,13 @@ cooperative hot-folder workflow, without new camera dependencies or capture/tran
   safeguards to every attachment. Keep the three per-photo actions distinct.
 - Offer up to 20 distinct recent phone numbers, newest-first, persisted locally with clear
   controls in the recipient sheet and Settings. Normalize formatting for deduplication.
-  Record the recipient of a request only after the sharing-service completion callback;
-  failed/cancelled and recipient-free requests do not add numbers. Completion is not proof
-  of delivery. Clearing this cache does not alter photos or Messages conversations.
+  Record the normalized recipient when an addressed draft successfully hands off to Messages
+  (after source verification, attachment preparation, and `canPerform(withItems:)` succeed);
+  sheet cancellation, invalid numbers, print/attachment failures, and recipient-free drafts
+  do not add numbers. Handoff is not proof of delivery. Clearing this cache does not alter
+  photos or Messages conversations. *(Updated 2026-12-18 by maintainer decision: live macOS
+  26/27 tests showed `NSSharingService(named: .composeMessage)` does not reliably invoke
+  `didShareItems` back to the app.)*
 
 **Acceptance:** Focused runner cases cover historical/partial pages, identity stability,
 navigation/dismissal handlers, shared rendering, batch output shape and failures, cache

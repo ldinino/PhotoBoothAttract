@@ -108,12 +108,18 @@ Mac model, macOS version, display arrangement, and live Messages send-callback/I
 details were not specified, so full device qualification remains open until the post-polish
 pass.
 
-**Maintainer OS comparison (2026-12-18):** Running a Debug build on a production machine
-running macOS 26 vs. the development Mac on macOS 27 confirmed that `NSSharingService(named:
-.composeMessage)` still shows the inline share-sheet compose modal on macOS 26, whereas
-macOS 27 hands attachments directly into Messages.app. This is an Apple OS change, not an
-app code change; multi-photo draft and Recent Recipients callback behavior under both OS
-versions still need explicit qualification.
+**Maintainer OS comparison & live Messages test (2026-12-18):** Running a Debug build on
+a production machine running macOS 26 vs. the development Mac on macOS 27 confirmed:
+- `NSSharingService(named: .composeMessage)` still shows the inline share-sheet compose
+  modal on macOS 26, whereas macOS 27 hands attachments directly into Messages.app (Apple
+  OS change, not an app change).
+- Multi-photo Messages drafts **passed** on both macOS 26 and macOS 27.
+- Recent Recipients **failed** on live macOS: numbers were never saved and no recall UI
+  appeared because `NSSharingService(named: .composeMessage)` does not reliably invoke
+  `sharingService(_:didShareItems:)` back to the app (and `PhoneNumberSheet` hid the menu
+  when empty). Maintainer approved Option A: record normalized numbers on successful
+  addressed handoff in `openDraft` (never on sheet Cancel, invalid number, print/prep
+  failure, or Open Without Number) and make Recent Recipients clear in the recipient sheet.
 
 The local machine is not the older event laptop or event TV. Real Messages handoff/sending
 was not authorized or performed; synthetic callbacks do not establish actual service behavior.
