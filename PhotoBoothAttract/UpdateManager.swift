@@ -30,7 +30,7 @@ final class UpdateManager {
         isChecking = true
 
         let alert = NSAlert()
-        alert.messageText = "Checking for Updates..."
+        alert.messageText = "Checking for Updates…"
         alert.informativeText = "Contacting GitHub for the latest release."
         alert.alertStyle = .informational
         alert.addButton(withTitle: "Cancel")
@@ -72,23 +72,39 @@ final class UpdateManager {
 
     private func handleResponse(data: Data?, response: URLResponse?, error: Error?) {
         if let error {
-            showError("Could not check for updates.\n\n\(error.localizedDescription)")
+            showError(
+                title: "Update Check Failed",
+                message: "Could not check for updates because GitHub could not be reached. Check your internet connection and try again.",
+                logDetail: "Update check failed: \(error.localizedDescription)"
+            )
             return
         }
 
         guard let http = response as? HTTPURLResponse else {
-            showError("Unexpected response from GitHub.")
+            showError(
+                title: "Update Check Failed",
+                message: "Could not check for updates because GitHub returned an unexpected response. Try again later.",
+                logDetail: "Update check failed: unexpected non-HTTP response from GitHub."
+            )
             return
         }
 
         guard http.statusCode == 200, let data else {
-            showError("GitHub returned status \(http.statusCode).")
+            showError(
+                title: "Update Check Failed",
+                message: "Could not check for updates because GitHub could not be reached (status \(http.statusCode)). Check your internet connection and try again later.",
+                logDetail: "Update check failed: GitHub returned status \(http.statusCode)."
+            )
             return
         }
 
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tagName = json["tag_name"] as? String else {
-            showError("Could not parse release info from GitHub.")
+            showError(
+                title: "Update Check Failed",
+                message: "Could not read the latest release information from GitHub. Try again later.",
+                logDetail: "Update check failed: could not parse release info from GitHub."
+            )
             return
         }
 
@@ -147,7 +163,7 @@ final class UpdateManager {
     private func showUpdateAvailable(version: String, notes: String, downloadURL: URL) {
         let alert = NSAlert()
         alert.messageText = "Update Available"
-        alert.informativeText = "A new version (v\(version)) is available. You are currently running v\(currentVersion)."
+        alert.informativeText = "PhotoBooth Assistant v\(version) is available. You are currently running v\(currentVersion)."
         alert.alertStyle = .informational
         alert.addButton(withTitle: "Download & Install")
         alert.addButton(withTitle: "Cancel")
@@ -173,7 +189,7 @@ final class UpdateManager {
     private func showUpdateAvailableNoAsset(version: String, htmlURL: String) {
         let alert = NSAlert()
         alert.messageText = "Update Available"
-        alert.informativeText = "A new version (v\(version)) is available, but no downloadable zip was found in the release assets.\n\nPlease download it manually from GitHub."
+        alert.informativeText = "PhotoBooth Assistant v\(version) is available, but this release does not include an automatic update package. You can download it from GitHub."
         alert.alertStyle = .informational
         alert.addButton(withTitle: "Open in Browser")
         alert.addButton(withTitle: "Cancel")
@@ -183,10 +199,10 @@ final class UpdateManager {
         }
     }
 
-    private func showError(_ message: String) {
-        ErrorLog.shared.log("Update check failed: \(message)")
+    private func showError(title: String, message: String, logDetail: String) {
+        ErrorLog.shared.log(logDetail)
         let alert = NSAlert()
-        alert.messageText = "Update Check Failed"
+        alert.messageText = title
         alert.informativeText = message
         alert.alertStyle = .warning
         alert.addButton(withTitle: "OK")
@@ -197,8 +213,8 @@ final class UpdateManager {
 
     private func downloadAndInstall(url: URL, version: String) {
         let alert = NSAlert()
-        alert.messageText = "Downloading Update..."
-        alert.informativeText = "Downloading v\(version)..."
+        alert.messageText = "Downloading Update…"
+        alert.informativeText = "Downloading PhotoBooth Assistant v\(version)…"
         alert.alertStyle = .informational
         alert.addButton(withTitle: "Cancel")
 
@@ -234,11 +250,19 @@ final class UpdateManager {
         }
 
         if let downloadError {
-            showError("Download failed.\n\n\(downloadError.localizedDescription)")
+            showError(
+                title: "Update Failed",
+                message: "Could not download the update. Check your internet connection and try again, or check the Error Log for details.",
+                logDetail: "Update download failed: \(downloadError.localizedDescription)"
+            )
             return
         }
         guard let zipPath = tempURL else {
-            showError("Download failed: no file received.")
+            showError(
+                title: "Update Failed",
+                message: "Could not download the update. Try again, or check the Error Log for details.",
+                logDetail: "Update download failed: no file received."
+            )
             return
         }
 
@@ -253,7 +277,11 @@ final class UpdateManager {
         do {
             try FileManager.default.createDirectory(at: extractDir, withIntermediateDirectories: true)
         } catch {
-            showError("Failed to create temp directory.\n\n\(error.localizedDescription)")
+            showError(
+                title: "Update Failed",
+                message: "Could not prepare the update for installation. Try again, or check the Error Log for details.",
+                logDetail: "Update failed: could not create temp directory: \(error.localizedDescription)"
+            )
             return
         }
 
@@ -265,17 +293,29 @@ final class UpdateManager {
             try ditto.run()
             ditto.waitUntilExit()
         } catch {
-            showError("Failed to extract update.\n\n\(error.localizedDescription)")
+            showError(
+                title: "Update Failed",
+                message: "Could not unpack the downloaded update. Try again, or check the Error Log for details.",
+                logDetail: "Update failed: could not extract update with ditto: \(error.localizedDescription)"
+            )
             return
         }
 
         guard ditto.terminationStatus == 0 else {
-            showError("Extraction failed (ditto exit code \(ditto.terminationStatus)).")
+            showError(
+                title: "Update Failed",
+                message: "Could not unpack the downloaded update. Try again, or check the Error Log for details.",
+                logDetail: "Update extraction failed (ditto exit code \(ditto.terminationStatus))."
+            )
             return
         }
 
         guard let appBundle = findAppBundle(in: extractDir) else {
-            showError("Could not find .app bundle in extracted update.")
+            showError(
+                title: "Update Failed",
+                message: "The downloaded update is incomplete and could not be installed. Try again, or check the Error Log for details.",
+                logDetail: "Update failed: could not find .app bundle in extracted archive at \(extractDir.path)."
+            )
             cleanup(zipPath, extractDir)
             return
         }
@@ -304,7 +344,11 @@ final class UpdateManager {
             try FileManager.default.setAttributes(
                 [.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
         } catch {
-            showError("Failed to prepare update script.\n\n\(error.localizedDescription)")
+            showError(
+                title: "Update Failed",
+                message: "Could not prepare the update for installation. Try again, or check the Error Log for details.",
+                logDetail: "Update failed: could not prepare update script: \(error.localizedDescription)"
+            )
             cleanup(zipPath, extractDir)
             return
         }
@@ -318,7 +362,11 @@ final class UpdateManager {
         do {
             try launcher.run()
         } catch {
-            showError("Failed to launch updater.\n\n\(error.localizedDescription)")
+            showError(
+                title: "Update Failed",
+                message: "Could not start the update installer. Try again, or check the Error Log for details.",
+                logDetail: "Update failed: could not launch updater script: \(error.localizedDescription)"
+            )
             cleanup(zipPath, extractDir)
             return
         }

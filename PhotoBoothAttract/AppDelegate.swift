@@ -197,8 +197,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard sender === assistantWindow else { return true }
         
         let alert = NSAlert()
-        alert.messageText = "Are you sure you want to quit?"
-        alert.informativeText = "Closing this window will also close the Guest TV and quit the application."
+        alert.messageText = "Quit PhotoBooth Assistant?"
+        alert.informativeText = "Closing this window also closes the Guest TV window and quits PhotoBooth Assistant."
         alert.alertStyle = .warning
         alert.addButton(withTitle: "Quit")
         alert.addButton(withTitle: "Cancel")
