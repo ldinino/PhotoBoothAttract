@@ -1,3 +1,43 @@
+# PhotoBooth Assistant v1.2.0
+
+Published 2026-12-18, build 19, from `719f4ed`.
+[Release and download](https://github.com/ldinino/PhotoBoothAttract/releases/tag/v1.2.0).
+
+## What's New
+
+- **Shared full-screen preview:** Click any thumbnail to show that photo full screen on both
+  the assistant display and the Guest TV. Navigate with arrow keys or hover controls on the
+  assistant display; the Guest TV stays free of controls and assistant text.
+- **Grid paging:** Browse earlier groups of four with **Older 4**, **Newer 4**, and
+  **Latest**. Assistant badges stay matched to the displayed Guest TV group, and new
+  arrivals do not shift earlier pages or open previews.
+- **Multi-photo digital drafts:** Select multiple photos to open one editable Messages draft
+  with all selected attachments, keeping existing text, orientation, metadata, and
+  GPS-removal settings.
+- **Recent Recipients:** Recall up to 20 locally stored phone numbers from the **Recent
+  Recipients** menu in the draft sheet, with clear controls in both the sheet and Settings.
+- **Interface and copy polish:** Cleaner Assistant workspace and photo rows across narrow
+  and wide windows, SF Symbols instead of emoji, separated **Delete All Photos…** action,
+  clearer Settings layout and labels, **Export to Desktop** in the Error Log, and
+  plain-English update alerts.
+
+## Distribution
+
+The universal macOS 15.7+ app and all five required SDK libraries contain `arm64` and
+`x86_64` slices. The app is Developer ID signed, Apple-notarized, and stapled. Signature,
+ticket, and Gatekeeper assessment checks pass after ZIP extraction; a fresh GitHub download
+matches the verified package checksum.
+
+## Verification Limits
+
+Automated checks, local Release preflight, and maintainer multi-photo/Recent Recipients
+checks on macOS 26 and 27 pass. Physical event-hardware checks remain open on the older
+Intel MacBook Pro, Guest TV hot-unplug/replug, physical 4×6 printing, Cooperative Imaging
+Edge Desktop reconnect, single-display `N10`, and first launch from a quarantined download
+on both architectures. Cooperative hot-folder operation remains the production workflow.
+
+---
+
 # PhotoBooth Assistant v1.1.1
 
 Published 2026-10-30, build 18, from `2cf5382`.

@@ -3,6 +3,27 @@
 Technical evidence and acceptance checks for [BUGS.md](BUGS.md).
 Priorities and sequencing live in [ROADMAP.md](ROADMAP.md), not in release history.
 
+## Release 1.2.0 (2026-12-18)
+
+**Published:** [PhotoBooth Assistant v1.2.0](https://github.com/ldinino/PhotoBoothAttract/releases/tag/v1.2.0),
+build 19, source/tag commit `719f4ed` (PR #23).
+
+- **Release verification:** `NOTARY_KEYCHAIN_PROFILE=PhotoBoothAttract bash scripts/build-release.sh`
+  built universal `arm64` + `x86_64`, signed the app and all five embedded Sony SDK
+  libraries with Developer ID Application (`TW9Z5U2FJ9`) + hardened runtime, received Apple
+  notarization acceptance, stapled and validated the ticket, and passed Gatekeeper
+  (`source=Notarized Developer ID`). Extracting `PhotoBoothAssistant-v1.2.0.zip` verified
+  `codesign --verify --deep --strict`, `stapler validate`, `spctl --assess`, `x86_64 arm64`
+  slices on the executable and all five SDK libraries, and bundle metadata (`1.2.0`, build
+  `19`, `ldinino.PhotoBoothAttract`, `PhotoBooth Assistant`).
+- **Published artifact:** `PhotoBoothAssistant-v1.2.0.zip`, `12,492,671` bytes.
+  SHA-256: `b464acc6032757dfa26ccc8f0568928face164355a0dd6e5d2fbde888cd0c5b9`.
+  GitHub's latest-release API returns `v1.2.0` and a fresh download matches the verified
+  SHA-256. No app installation or updater replacement was performed as a release check.
+- **Deferred evidence:** single-display `N10`, physical event-Mac (older Intel) + Guest TV
+  hot-unplug/replug, physical 4×6 printing, Cooperative Imaging Edge Desktop reconnect, and
+  quarantined-download first launch on Intel and Apple Silicon.
+
 ## Recent Recipients Handoff Fix (2026-12-18)
 
 Merged in PR #22 (`3bf1437`); not released. Implemented maintainer-approved Option A after
